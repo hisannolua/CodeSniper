@@ -4570,10 +4570,21 @@ local fireFn = firesignal
         return str
     end
     local function hookNet()
+        -- PAUSED by user request (until the live dump arrives): do NOT hook
+        -- RE_Announcement / RE_ServerNotify / RE_NotificationService/Notify.
+        -- Those remotes also carry noisy roll announcements
+        -- ("player rolled (brainrot) ...") which must not leak into the
+        -- console or into code-step collection. Re-enable together with
+        -- the real payload format once the dump pins it down.
         if netHooked then
             return
         end
         netHooked = true
+        logLine("Announcement hook PAUSED (waiting for dump) - roll announcements ignored", Color3.fromRGB(255, 200, 100))
+        local announceHookPaused = true
+        if announceHookPaused then
+            return
+        end
         task.spawn(function()
             pcall(function()
                 local function onNotify(...)
@@ -4680,7 +4691,7 @@ local fireFn = firesignal
                 end
                 for _, remote in ipairs(candidates) do
                     pcall(function()
-                        remote.OnClientEvent:Connect(onNotify)
+                        -- remote.OnClientEvent:Connect(onNotify) -- disabled while paused
                     end)
                 end
                 logLine("Hooked announcement remotes: " .. tostring(#candidates), Color3.fromRGB(100, 255, 150))
@@ -4712,16 +4723,8 @@ local fireFn = firesignal
                                 local i, info = pcall(getinfo, fn)
                                 if i and tostring(info.short_src or info.source or ""):find("NotificationController", 1, true) then
                                     hookedNotifyRemote = d
-                                    pcall(function()
-                                        d.OnClientEvent:Connect(function(text)
-                                            if not seenCodes.enabled then
-                                                return
-                                            end
-                                            if typeof(text) == "string" and text ~= "" then
-                                                handleExternalAnnouncement(text, "SYSTEM")
-                                            end
-                                        end)
-                                    end)
+                                    -- PAUSED (user request): no listener Connect on
+                                    -- announcement remotes until the dump arrives.
                                     return d
                                 end
                             end
@@ -4735,16 +4738,10 @@ local fireFn = firesignal
             return string.find(n, "notif", 1, true) or string.find(n, "announc", 1, true) or string.find(n, "broadcast", 1, true)
         end
         local function connectTestListener(d)
-            pcall(function()
-                d.OnClientEvent:Connect(function(text)
-                    if not seenCodes.enabled then
-                        return
-                    end
-                    if typeof(text) == "string" and text ~= "" then
-                        handleExternalAnnouncement(text, "SYSTEM")
-                    end
-                end)
-            end)
+            -- PAUSED (user request): intentionally no listener Connect here.
+            -- The removed listener fed handleExternalAnnouncement; re-add it
+            -- together with the real payload format after the dump arrives.
+            -- Fake test announcements still FIRE; the sniper just does not listen.
         end
         if net then
             for _, exactName in ipairs({"RE_Announcement", "RE_ServerNotify", "RE_NotificationService/Notify"}) do
