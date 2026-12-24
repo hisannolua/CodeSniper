@@ -4652,12 +4652,9 @@ local fireFn = firesignal
         end
         local packages = ReplicatedStorage:FindFirstChild("Packages")
         local net = packages and packages:FindFirstChild("Net")
-        if not net then
-            return nil
-        end
         local getinfo = debug and (debug.getinfo or debug.info)
         local conns = connFn or getconnections
-        if getgc and getinfo and conns then
+        if net and getgc and getinfo and conns then
             for _, d in ipairs(net:GetDescendants()) do
                 if d:IsA("RemoteEvent") then
                     local ok, cs = pcall(conns, d.OnClientEvent)
@@ -4686,6 +4683,46 @@ local fireFn = firesignal
                         end
                     end
                 end
+            end
+        end
+        local function nameLooksLikeAnnounce(obj)
+            local n = string.lower(obj.Name)
+            return string.find(n, "notif", 1, true) or string.find(n, "announc", 1, true) or string.find(n, "broadcast", 1, true)
+        end
+        local function connectTestListener(d)
+            pcall(function()
+                d.OnClientEvent:Connect(function(text)
+                    if not seenCodes.enabled then
+                        return
+                    end
+                    if typeof(text) == "string" and text ~= "" then
+                        handleExternalAnnouncement(text, "SYSTEM")
+                    end
+                end)
+            end)
+        end
+        if net then
+            for _, d in ipairs(net:GetDescendants()) do
+                if d:IsA("RemoteEvent") and nameLooksLikeAnnounce(d) then
+                    hookedNotifyRemote = d
+                    connectTestListener(d)
+                    return d
+                end
+            end
+        end
+        local scanned = 0
+        for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+            scanned = scanned + 1
+            if scanned % 250 == 0 then
+                task.wait()
+            end
+            if scanned > 6000 then
+                break
+            end
+            if d:IsA("RemoteEvent") and nameLooksLikeAnnounce(d) then
+                hookedNotifyRemote = d
+                connectTestListener(d)
+                return d
             end
         end
         return nil
@@ -4770,7 +4807,11 @@ local fireFn = firesignal
                 end
             end
             logLine("[self-test] fake GAME announcements: trigger + " .. tostring(limit) .. " word(s): " .. table.concat(words, " "), COLORS.Text)
-            fireTestNotifyRemote(remote, "USE CODE:")
+            if not fireTestNotifyRemote(remote, "USE CODE:") then
+                logLine("[self-test] announcement remote found but cannot fire it (no firesignal/getconnections in this executor)", COLORS.Red)
+                _selfTestRunning = false
+                return
+            end
             for _, word in ipairs(words) do
                 task.wait(0.45)
                 if not seenCodes.enabled then

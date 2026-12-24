@@ -59,6 +59,26 @@ fallback — `getconnections` + `c:Fire`). Никакого своего GUI/б�
 Тест не стартует, пока идёт сбор настоящего кода или сабмит, и требует
 включённого снайпера (верхний тоггл).
 
+### Если тест пишет «not found» — как найти реальный анонс игры
+
+Резолвер ремоута пробует: хук `hookNet` → `_G.PhiNotifyRemote` → поиск
+коннекта `NotificationController` в `Packages.Net` → ремоуты по именам
+(`notif`/`announc`/`broadcast`) сначала в Net, потом по всему
+ReplicatedStorage. Если всё равно `not found` — запусти диагностику
+(только читает структуру, ничего не фаерит):
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/hisannolua/CodeSniper/arena/07785cce-codesniper/tools/find_announcement_gui.lua"))()
+```
+
+Лучше всего — в момент, когда на экране висит настоящий анонс (например,
+старт ADMIN ABUSE). Скрипт покажет окно со списком: ScreenGui в PlayerGui,
+лейблы с анонсоподобным текстом и их полные пути, все ремоуты из
+`Packages.Net`, ремоуты с announce-именами по всему ReplicatedStorage и у
+какого ремоута коннект от NotificationController (если есть getconnections).
+Проскролль окно и пришли скриншот — по нему будет виден точный путь
+реального GUI/ремоута анонсов.
+
 ## Триггеры: 604 → 2480 (только по теме CODE)
 
 База — оригинальные 604 из референса. Добавлены **только похожие CODE-фразы**
