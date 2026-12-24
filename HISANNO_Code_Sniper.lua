@@ -852,7 +852,7 @@ end)
 RetypeState.Position = UDim2.new(1, -50, 0.5, -10)
 
 local TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))
-makeLabel(TestCard, "Title", "Self-test (fake announcement)", UDim2.new(0, 190, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
+makeLabel(TestCard, "Title", "Self-test (real GUI announce)", UDim2.new(0, 190, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
 local TestButton = Instance.new("TextButton")
 TestButton.Name = "Test"
 TestButton.Size = UDim2.fromOffset(62, 26)
@@ -4473,6 +4473,7 @@ local fireFn = firesignal
     end
     local notifHooked = false
     local netHooked = false
+    local hookedNotifyRemote = nil
     local function isRiddleQuestion(text)
         local lower = string.lower(tostring(text or ""))
         return string.find(lower, "?", 1, true) ~= nil
@@ -4607,6 +4608,7 @@ local fireFn = firesignal
                                 local result = getFuncName(entry.Function)
                                 if string.find(string.lower(result), "notificationcontroller", 1, true) then
                                     logLine("Hooked NotificationController!", Color3.fromRGB(100, 255, 150))
+                                    hookedNotifyRemote = val
                                     pcall(function()
                                         val.OnClientEvent:Connect(function(...)
                                             local tbl = table.pack(...)
@@ -4640,6 +4642,144 @@ local fireFn = firesignal
             end)
         end)
     end
+    local function resolveTestNotifyRemote()
+        if hookedNotifyRemote then
+            return hookedNotifyRemote
+        end
+        if _G.PhiNotifyRemote then
+            hookedNotifyRemote = _G.PhiNotifyRemote
+            return hookedNotifyRemote
+        end
+        local packages = ReplicatedStorage:FindFirstChild("Packages")
+        local net = packages and packages:FindFirstChild("Net")
+        if not net then
+            return nil
+        end
+        local getinfo = debug and (debug.getinfo or debug.info)
+        local conns = connFn or getconnections
+        if getgc and getinfo and conns then
+            for _, d in ipairs(net:GetDescendants()) do
+                if d:IsA("RemoteEvent") then
+                    local ok, cs = pcall(conns, d.OnClientEvent)
+                    if ok then
+                        for _, c in ipairs(cs) do
+                            local f, fn = pcall(function()
+                                return c.Function
+                            end)
+                            if f and type(fn) == "function" then
+                                local i, info = pcall(getinfo, fn)
+                                if i and tostring(info.short_src or info.source or ""):find("NotificationController", 1, true) then
+                                    hookedNotifyRemote = d
+                                    pcall(function()
+                                        d.OnClientEvent:Connect(function(text)
+                                            if not seenCodes.enabled then
+                                                return
+                                            end
+                                            if typeof(text) == "string" and text ~= "" then
+                                                handleExternalAnnouncement(text, "SYSTEM")
+                                            end
+                                        end)
+                                    end)
+                                    return d
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return nil
+    end
+    local function fireTestNotifyRemote(remote, text)
+        if not remote then
+            return false
+        end
+        if fireFn then
+            local ok = pcall(fireFn, remote.OnClientEvent, text)
+            if ok then
+                return true
+            end
+        end
+        if connFn then
+            local ok, cs = pcall(connFn, remote.OnClientEvent)
+            if ok and type(cs) == "table" then
+                local any = false
+                for _, c in ipairs(cs) do
+                    local fOk = pcall(function()
+                        if c.Enabled ~= false then
+                            c:Fire(text)
+                        end
+                    end)
+                    any = any or fOk
+                end
+                return any
+            end
+        end
+        return false
+    end
+    local function setTestBanner(text)
+        local banner = GUI:FindFirstChild("TestAnnounceBanner")
+        if banner then
+            banner.Text = text
+            return banner
+        end
+        banner = Instance.new("TextLabel")
+        banner.Name = "TestAnnounceBanner"
+        banner.AnchorPoint = Vector2.new(0.5, 0)
+        banner.Position = UDim2.new(0.5, 0, 0, 84)
+        banner.Size = UDim2.new(1, -80, 0, 46)
+        banner.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+        banner.BackgroundTransparency = 0.25
+        banner.BorderSizePixel = 0
+        banner.Text = text
+        banner.TextColor3 = Color3.fromRGB(245, 245, 245)
+        banner.Font = Enum.Font.GothamBold
+        banner.TextSize = 20
+        banner.TextWrapped = true
+        banner.ZIndex = 50
+        banner.Parent = GUI
+        addCorner(banner, 10)
+        addStroke(banner, COLORS.White, 1, 0.7)
+        return banner
+    end
+    local function clearTestBanner()
+        local banner = GUI:FindFirstChild("TestAnnounceBanner")
+        if banner then
+            banner:Destroy()
+        end
+    end
+    local function runGuiLabelTest(fullText)
+        local pg = playerGui or player:FindFirstChildOfClass("PlayerGui")
+        if not pg then
+            return false
+        end
+        local gui = Instance.new("ScreenGui")
+        gui.Name = "HISANNOAnnounceTestUI"
+        gui.ResetOnSpawn = false
+        gui.DisplayOrder = 98
+        local label = Instance.new("TextLabel")
+        label.Name = "Announce"
+        label.AnchorPoint = Vector2.new(0.5, 0)
+        label.Position = UDim2.new(0.5, 0, 0, 84)
+        label.Size = UDim2.new(1, -80, 0, 46)
+        label.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+        label.BackgroundTransparency = 0.25
+        label.BorderSizePixel = 0
+        label.Text = fullText
+        label.TextColor3 = Color3.fromRGB(245, 245, 245)
+        label.Font = Enum.Font.GothamBold
+        label.TextSize = 20
+        label.TextWrapped = true
+        label.ZIndex = 50
+        label.Parent = gui
+        gui.Parent = pg
+        task.delay(2.5, function()
+            pcall(function()
+                gui:Destroy()
+            end)
+        end)
+        return true
+    end
     local _selfTestRunning = false
     function runSelfTest()
         if _selfTestRunning then
@@ -4660,23 +4800,37 @@ local fireFn = firesignal
         end
         _selfTestRunning = true
         task.spawn(function()
-            -- Fake announcement in the exact in-game format the core listens to:
-            -- source SYSTEM (player messages are rejected by design), trigger-only first,
-            -- then one code word per following system announcement, like a real drop.
+            -- Real announcement channel, in-game format: trigger-only first,
+            -- then one code word per following announcement, like a real drop.
             local limit = seenCodes.wordLimit
             local words = {}
             words[1] = "HISANNO" .. tostring(math.random(1000, 9999))
             if limit >= 2 then words[2] = "TEST" end
             for i = 3, limit do words[i] = "PART" .. tostring(i) end
-            logLine("[self-test] fake announcement: USE CODE: + " .. tostring(limit) .. " word(s)", COLORS.Text)
-            flashCode("USE CODE:", COLORS.Text)
-            logMessage("USE CODE:", "SYSTEM")
-            for _, word in ipairs(words) do
-                task.wait(0.45)
-                if not seenCodes.enabled then break end
-                logMessage(word, "SYSTEM")
+            local remote = resolveTestNotifyRemote()
+            local usedRemote = false
+            if remote then
+                usedRemote = fireTestNotifyRemote(remote, "USE CODE:")
             end
-            task.wait(0.6)
+            if usedRemote then
+                logLine("[self-test] real channel: game NotificationController remote -> announcement GUI + sniper hook", COLORS.Text)
+                setTestBanner("USE CODE:")
+                local announced = "USE CODE:"
+                for _, word in ipairs(words) do
+                    task.wait(0.45)
+                    if not seenCodes.enabled then
+                        break
+                    end
+                    fireTestNotifyRemote(remote, word)
+                    announced = announced .. " " .. word
+                    setTestBanner(announced)
+                end
+            else
+                logLine("[self-test] real channel: on-screen announcement GUI label (game remote not found)", COLORS.Text)
+                runGuiLabelTest("USE CODE: " .. table.concat(words, " "))
+            end
+            task.wait(0.8)
+            clearTestBanner()
             if seenCodes.enabled then
                 if _autoAccept then
                     logLine("[self-test] done: watch Attempting/Success in the log above", COLORS.Text)
