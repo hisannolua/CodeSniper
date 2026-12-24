@@ -4784,28 +4784,50 @@ local fireFn = firesignal
         if not remote then
             return false
         end
+        local tablePayload = {
+            Text = text,
+            text = text,
+            Message = text,
+            message = text,
+            Content = text,
+            content = text,
+            Title = "HISANNO TEST",
+            title = "HISANNO TEST",
+            Duration = 4,
+            duration = 4,
+            Sender = "System",
+            sender = "System",
+        }
+        local any = false
         if fireFn then
-            local ok = pcall(fireFn, remote.OnClientEvent, text)
-            if ok then
-                return true
-            end
+            local ok1 = pcall(fireFn, remote.OnClientEvent, "HISANNO TEST", text)
+            local ok2 = pcall(fireFn, remote.OnClientEvent, text)
+            local ok3 = pcall(fireFn, remote.OnClientEvent, tablePayload)
+            any = ok1 or ok2 or ok3
+        end
+        if any then
+            return true
         end
         if connFn then
             local ok, cs = pcall(connFn, remote.OnClientEvent)
             if ok and type(cs) == "table" then
-                local any = false
                 for _, c in ipairs(cs) do
-                    local fOk = pcall(function()
-                        if c.Enabled ~= false then
+                    if c.Enabled ~= false then
+                        pcall(function()
+                            c:Fire("HISANNO TEST", text)
+                        end)
+                        pcall(function()
                             c:Fire(text)
-                        end
-                    end)
-                    any = any or fOk
+                        end)
+                        pcall(function()
+                            c:Fire(tablePayload)
+                        end)
+                        any = true
+                    end
                 end
-                return any
             end
         end
-        return false
+        return any
     end
     local _selfTestRunning = false
     function runSelfTest()
