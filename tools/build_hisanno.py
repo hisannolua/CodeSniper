@@ -249,6 +249,29 @@ def main():
                   "if tick() - lastToggleTime < 0.35 then return end", label="master-toggle-debounce")
 
     seg_gui = rep(seg_gui,
+        "    button.Activated:Connect(toggleState)\n"
+        "    button.MouseButton1Click:Connect(toggleState)\n"
+        "    button.InputBegan:Connect(function(input)\n"
+        "        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then\n"
+        "            toggleState()\n"
+        "        end\n"
+        "    end)",
+        "    button.Activated:Connect(toggleState)",
+        label="state-button-single-binding")
+
+    seg_gui = rep(seg_gui, "if tick() - lastSubToggle < 0.15 then return end",
+                  "if tick() - lastSubToggle < 0.35 then return end", label="state-button-debounce")
+
+    seg_gui = rep(seg_gui,
+        "Minus.Activated:Connect(decr)\n"
+        "Minus.MouseButton1Click:Connect(decr)\n"
+        "Plus.Activated:Connect(incr)\n"
+        "Plus.MouseButton1Click:Connect(incr)",
+        "Minus.Activated:Connect(decr)\n"
+        "Plus.Activated:Connect(incr)",
+        label="counter-single-binding")
+
+    seg_gui = rep(seg_gui,
         "local function decr()\n"
         "    _submitAfter = math.max(1, _submitAfter - 1)\n"
         "    Count.Text = tostring(_submitAfter)\n"
@@ -331,13 +354,7 @@ def main():
         '    lastTestTime = tick()\n'
         '    if runSelfTest then runSelfTest() end\n'
         'end\n'
-        'TestButton.Activated:Connect(onTestButton)\n'
-        'TestButton.MouseButton1Click:Connect(onTestButton)\n'
-        'TestButton.InputBegan:Connect(function(input)\n'
-        '    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then\n'
-        '        onTestButton()\n'
-        '    end\n'
-        'end)',
+        'TestButton.Activated:Connect(onTestButton)',
         label="testcard")
 
     # ================================================================ SEG B

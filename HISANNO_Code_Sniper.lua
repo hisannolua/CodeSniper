@@ -721,7 +721,7 @@ local function makeStateButton(parent, enabled, consoleName, onToggle)
     local lastSubToggle = 0
     
     local function toggleState()
-        if tick() - lastSubToggle < 0.15 then return end
+        if tick() - lastSubToggle < 0.35 then return end
         lastSubToggle = tick()
         state = not state
         featureStates[consoleName] = state
@@ -734,12 +734,6 @@ local function makeStateButton(parent, enabled, consoleName, onToggle)
     end
     
     button.Activated:Connect(toggleState)
-    button.MouseButton1Click:Connect(toggleState)
-    button.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            toggleState()
-        end
-    end)
     return button
 end
 
@@ -833,9 +827,7 @@ local function incr()
 end
 
 Minus.Activated:Connect(decr)
-Minus.MouseButton1Click:Connect(decr)
 Plus.Activated:Connect(incr)
-Plus.MouseButton1Click:Connect(incr)
 
 local RetypeCard = makeCard("RetypeInvalid", UDim2.fromOffset(17, 103), UDim2.fromOffset(276, 38))
 makeLabel(RetypeCard, "Title", "Retype invalid", UDim2.new(1, -65, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
@@ -871,12 +863,6 @@ local function onTestButton()
     if runSelfTest then runSelfTest() end
 end
 TestButton.Activated:Connect(onTestButton)
-TestButton.MouseButton1Click:Connect(onTestButton)
-TestButton.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        onTestButton()
-    end
-end)
 
 Console = Instance.new("ScrollingFrame")
 Console.Name = "Console"
