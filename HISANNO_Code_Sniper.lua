@@ -4791,8 +4791,6 @@ local fireFn = firesignal
             message = text,
             Content = text,
             content = text,
-            Title = "HISANNO TEST",
-            title = "HISANNO TEST",
             Duration = 4,
             duration = 4,
             Sender = "System",
@@ -4800,10 +4798,9 @@ local fireFn = firesignal
         }
         local any = false
         if fireFn then
-            local ok1 = pcall(fireFn, remote.OnClientEvent, "HISANNO TEST", text)
-            local ok2 = pcall(fireFn, remote.OnClientEvent, text)
-            local ok3 = pcall(fireFn, remote.OnClientEvent, tablePayload)
-            any = ok1 or ok2 or ok3
+            local ok1 = pcall(fireFn, remote.OnClientEvent, text)
+            local ok2 = pcall(fireFn, remote.OnClientEvent, tablePayload)
+            any = ok1 or ok2
         end
         if any then
             return true
@@ -4813,9 +4810,6 @@ local fireFn = firesignal
             if ok and type(cs) == "table" then
                 for _, c in ipairs(cs) do
                     if c.Enabled ~= false then
-                        pcall(function()
-                            c:Fire("HISANNO TEST", text)
-                        end)
                         pcall(function()
                             c:Fire(text)
                         end)
