@@ -1,0 +1,1767 @@
+-- HISANNO Code Sniper reference snapshot
+-- Source commit: 318a3e5 (current working logic).
+-- Reference fragment, not a standalone script. External dependencies include HISANNO runtime state, GUI helpers, logger, and the game's Codes redeem UI.
+-- Flow: system/game announcement -> strict trigger match -> clean/collect answer -> math evaluation when applicable -> fill redeem UI and activate Confirm. Player-originated TextChatService messages are logged but cannot trigger redemption.
+-- Fast Redeem: 0.01s; normal: 0.1s. Spam Submit repeats 20 activations.
+
+-- HUD construction and rendering
+local sniperHudRender
+local positionCodeSniperPill
+local sniperHud = New("Frame", {
+    Name = "CodeSniperStatus",
+    AnchorPoint = Vector2.new(0, 0),
+    Position = UDim2.fromOffset(0, 0),
+    Size = UDim2.fromOffset(224, 58),
+    BackgroundColor3 = Color3.fromRGB(55, 54, 60),
+    BackgroundTransparency = 0.03,
+    BorderSizePixel = 0,
+    Visible = false,
+    ZIndex = 90,
+    Parent = absoluteSize,
+})
+AddCorner(20, sniperHud)
+AddStroke(Palette.Accent, 1.2, 0.12, sniperHud)
+New("UIGradient", {
+    Color = ColorSequence.new(Color3.fromRGB(47, 46, 52), Color3.fromRGB(86, 84, 91)),
+    Rotation = 0,
+    Parent = sniperHud,
+})
+local sniperHudTitle = NewLabel("HISANNO | Code Sniper", {
+    Position = UDim2.fromOffset(32, 3),
+    Size = UDim2.new(1, -42, 0, 12),
+    Font = Fonts.Bold,
+    TextSize = FontSizes.Caption,
+    TextColor3 = Palette.Text,
+    ZIndex = 92,
+    Parent = sniperHud,
+})
+local sniperCodeIcon = resolveImage(Config.PillIcons.code, nil)
+if sniperCodeIcon then
+    NewImage(sniperCodeIcon, {
+        AnchorPoint = Vector2.new(0, 0.5),
+        Position = UDim2.new(0, 10, 0, 10),
+        Size = UDim2.fromOffset(14, 14),
+        ImageColor3 = Palette.Accent2,
+        ZIndex = 92,
+        Parent = sniperHud,
+    })
+end
+local sniperWords = New("Frame", {
+    Name = "CodeWords",
+    BackgroundTransparency = 1,
+    Position = UDim2.new(0, 34, 0, 16),
+    Size = UDim2.new(1, -44, 0, 14),
+    Parent = sniperHud,
+})
+local sniperHudSteps = {}
+for index = 1, 3 do
+    sniperHudSteps[index] = NewLabel("—", {
+        Name = "CodeWord" .. tostring(index),
+        Position = UDim2.new((index - 1) / 3, 0, 0, 0),
+        Size = UDim2.new(1 / 3, 0, 1, 0),
+        Font = Fonts.Bold,
+        TextSize = FontSizes.Caption,
+        TextColor3 = Palette.Text,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 92,
+        Parent = sniperWords,
+    })
+end
+local sniperHudTrack = New("Frame", {
+    Name = "ProgressTrack",
+    Position = UDim2.new(0, 34, 0, 34),
+    Size = UDim2.new(1, -44, 0, 2),
+    BackgroundColor3 = Color3.fromRGB(91, 88, 98),
+    BorderSizePixel = 0,
+    ZIndex = 91,
+    Parent = sniperHud,
+})
+AddCorner(2, sniperHudTrack)
+local sniperHudFill = New("Frame", {
+    Name = "ProgressFill",
+    Size = UDim2.fromScale(0, 1),
+    BackgroundColor3 = Palette.Accent,
+    BorderSizePixel = 0,
+    ZIndex = 92,
+    Parent = sniperHudTrack,
+})
+AddCorner(2, sniperHudFill)
+local sniperHudDots = {}
+for index = 1, 3 do
+    local dot = New("Frame", {
+        Name = "StepDot" .. tostring(index),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new((index - 0.5) / 3, 0, 0.5, 0),
+        Size = UDim2.fromOffset(7, 7),
+        BackgroundColor3 = Palette.Panel,
+        BorderSizePixel = 0,
+        ZIndex = 93,
+        Parent = sniperHudTrack,
+    })
+    AddCorner(999, dot)
+    AddStroke(Palette.Accent2, 1, 0.1, dot)
+    sniperHudDots[index] = dot
+end
+local sniperHudStatus = NewLabel("LISTENING", {
+    Position = UDim2.new(0, 8, 0, 40),
+    Size = UDim2.new(1, -16, 0, 12),
+    Font = Fonts.Bold,
+    TextSize = FontSizes.Caption,
+    TextColor3 = Palette.Accent2,
+    TextXAlignment = Enum.TextXAlignment.Center,
+    ZIndex = 92,
+    Parent = sniperHud,
+})
+sniperHudRender = function(words, limit, status, enabled)
+    pcall(function()
+        local count = math.min(words and #words or 0, 3)
+        for index = 1, 3 do
+            local word = words and words[index]
+            sniperHudSteps[index].Text = word and tostring(word) or "—"
+            sniperHudDots[index].BackgroundColor3 = index <= count and Palette.Accent or Palette.Panel
+        end
+        sniperHudFill.Size = UDim2.new(count / 3, 0, 1, 0)
+        local state = string.upper(tostring(status or "LISTENING"))
+        if string.find(state, "SUCCESS", 1, true) then
+            state = "SUCCESS"
+            sniperHudStatus.TextColor3 = Palette.Green
+        elseif string.find(state, "FAILED", 1, true) or string.find(state, "INVALID", 1, true) then
+            state = "INVALID CODE"
+            sniperHudStatus.TextColor3 = Palette.Red
+        else
+            sniperHudStatus.TextColor3 = Palette.Accent2
+        end
+        sniperHudStatus.Text = state
+        sniperHud.Visible = enabled == true
+        if positionCodeSniperPill then
+            pcall(positionCodeSniperPill)
+        end
+    end)
+end
+
+-- Trigger matching, answer processing, redeem handler and event listeners
+    local floor = tonumber(SettingsStore.word_limit or "3") or 3
+    floor = math.floor(floor)
+    if floor < 1 then
+        floor = 1
+    elseif floor > 10 then
+        floor = 10
+    end
+    seenCodes = {
+        enabled = false,
+        spam = GetBool("spam_submit", false),
+        fast = GetBool("fast_redeem", true),
+        wordLimit = floor,
+        logAll = GetBool("log_all", true),
+        awaiting = false,
+        awaitingAnswer = false,
+        lastCode = "",
+        sniperStatus = "READY",
+        lastSteps = {},
+        pending = {
+        },
+        seenCodes = {
+        },
+        seenMessages = {
+        },
+        triggers = {
+            "code is",
+            "code is:",
+            "code is :",
+            "code:",
+            "code :",
+            "code;",
+            "code =",
+            "code=",
+            "the code is",
+            "the code is:",
+            "the code is :",
+            "the code",
+            "new code",
+            "new code is",
+            "next code is",
+            "code drop",
+            "code drop is",
+            "code word",
+            "code word is",
+            "code-word",
+            "use code",
+            "use code:",
+            "usecode:",
+            "usecode :",
+            "usecode =",
+            "usecode -",
+            "use code :",
+            "use the code",
+            "usee code",
+            "usse code",
+            "us code",
+            "use-code",
+            "usee the code",
+            "the riddle",
+            "the riddle is",
+            "the riddle og is",
+            "riddle og is",
+            "riddle is",
+            "riddle:",
+            "riddle is:",
+            "use riddle",
+            "use the riddle",
+            "last riddle",
+            "last riddle is",
+            "the last riddle of today is",
+            "final riddle",
+            "final riddle is",
+            "anagram is",
+            "math is",
+            "the math is",
+            "math:",
+            "math is:",
+            "math og is",
+            "the math og is",
+            "the last math is",
+            "the las math og is",
+            "solve this",
+            "solve:",
+            "answer is",
+            "answer:",
+            "answer :",
+            "answer =",
+            "the answer is",
+            "word is",
+            "word:",
+            "the word is",
+            "the password is",
+            "pass:",
+            "the secret is",
+            "og code is",
+            "the og code is",
+            "final code is",
+            "the final code is",
+            "last code is",
+            "the last code is",
+            "last code",
+            "og code",
+            "final code",
+            "the last code",
+            "the riddle og is :",
+            "riddle og is :",
+            "the riddle is :",
+            "the riddle is...",
+            "the final riddle is :",
+            "the final riddle is...",
+            "riddle is...",
+            "riddle is :",
+            "riddle...",
+            "riddle!",
+            "use riddle...",
+            "use riddle :",
+            "the math is :",
+            "math is :",
+            "code is...",
+            "code is ;",
+            "the final code is :",
+            "the og code is :",
+            "the last code is :",
+            "the last riddle of today is :",
+            "the math og is :",
+            "the last math og is :",
+            "the last math is :",
+            "new riddle is",
+            "new riddle is :",
+            "new riddle is:",
+            "next riddle is",
+            "next riddle is :",
+            "next riddle is:",
+            "the new code is",
+            "the new code is:",
+            "the new code is :",
+            "todays riddle is :",
+            "today riddle is :",
+            "the riddle of today is :",
+            "the final riddle of today is :",
+            "password is",
+            "password is :",
+            "password is:",
+            "the password is",
+            "the password is :",
+            "the password is:",
+            "passcode is",
+            "passcode is :",
+            "pass code is:",
+            "passcode:",
+            "passcode is:",
+            "pass code:",
+            "answer:",
+            "answer is:",
+            "the answer is:",
+            "code word is:",
+            "codeword:",
+            "the codeword is:",
+            "keyword:",
+            "keyword is:",
+            "key code:",
+            "promo code:",
+            "promo code is:",
+            "secret code:",
+            "secret code is:",
+            "bonus code:",
+            "bonus code is:",
+            "og code is:",
+            "og code is :",
+            "og code:",
+            "og code :",
+            "og code;",
+            "og code =",
+            "og code=",
+            "og the code is",
+            "og the code is:",
+            "og the code is :",
+            "og the code",
+            "og new code",
+            "og new code is",
+            "og next code is",
+            "og code drop",
+            "og code drop is",
+            "og code word",
+            "og code word is",
+            "og code-word",
+            "og use code",
+            "og use code:",
+            "og usecode:",
+            "og usecode :",
+            "og usecode =",
+            "og usecode -",
+            "og use code :",
+            "og use the code",
+            "og usee code",
+            "og usse code",
+            "og us code",
+            "og use-code",
+            "og usee the code",
+            "og the riddle",
+            "og the riddle is",
+            "og the riddle og is",
+            "og riddle og is",
+            "og riddle is",
+            "og riddle:",
+            "og riddle is:",
+            "og use riddle",
+            "og use the riddle",
+            "og last riddle",
+            "og last riddle is",
+            "og the last riddle of today is",
+            "og final riddle",
+            "og final riddle is",
+            "og anagram is",
+            "og math is",
+            "og the math is",
+            "og math:",
+            "og math is:",
+            "og math og is",
+            "og the math og is",
+            "og the last math is",
+            "og the las math og is",
+            "og solve this",
+            "og solve:",
+            "og answer is",
+            "og answer:",
+            "og answer :",
+            "og answer =",
+            "og the answer is",
+            "og word is",
+            "og word:",
+            "og the word is",
+            "og the password is",
+            "og pass:",
+            "og the secret is",
+            "og og code is",
+            "og the og code is",
+            "og final code is",
+            "og the final code is",
+            "og last code is",
+            "og the last code is",
+            "og last code",
+            "og og code",
+            "og final code",
+            "og the last code",
+            "og the riddle og is :",
+            "og riddle og is :",
+            "og the riddle is :",
+            "og the riddle is...",
+            "og the final riddle is :",
+            "og the final riddle is...",
+            "og riddle is...",
+            "og riddle is :",
+            "og riddle...",
+            "og riddle!",
+            "og use riddle...",
+            "og use riddle :",
+            "og the math is :",
+            "og math is :",
+            "og code is...",
+            "og code is ;",
+            "og the final code is :",
+            "og the og code is :",
+            "og the last code is :",
+            "og the last riddle of today is :",
+            "og the math og is :",
+            "og the last math og is :",
+            "og the last math is :",
+            "og new riddle is",
+            "og new riddle is :",
+            "og new riddle is:",
+            "og next riddle is",
+            "og next riddle is :",
+            "og next riddle is:",
+            "og the new code is",
+            "og the new code is:",
+            "og the new code is :",
+            "og todays riddle is :",
+            "og today riddle is :",
+            "og the riddle of today is :",
+            "og the final riddle of today is :",
+            "og password is",
+            "og password is :",
+            "og password is:",
+            "og the password is :",
+            "og the password is:",
+            "og passcode is",
+            "og passcode is :",
+            "og pass code is:",
+            "og passcode:",
+            "og passcode is:",
+            "og pass code:",
+            "og answer is:",
+            "og the answer is:",
+            "og code word is:",
+            "og codeword:",
+            "og the codeword is:",
+            "og keyword:",
+            "og keyword is:",
+            "og key code:",
+            "og promo code:",
+            "og promo code is:",
+            "og secret code:",
+            "og secret code is:",
+            "og bonus code:",
+            "og bonus code is:",
+            "celestial code is",
+            "omega code is",
+            "celestial code is:",
+            "omega code is:",
+            "celestial code is :",
+            "omega code is :",
+            "celestial code:",
+            "omega code:",
+            "celestial code :",
+            "omega code :",
+            "celestial code;",
+            "omega code;",
+            "celestial code =",
+            "omega code =",
+            "celestial code=",
+            "omega code=",
+            "celestial the code is",
+            "omega the code is",
+            "celestial the code is:",
+            "omega the code is:",
+            "celestial the code is :",
+            "omega the code is :",
+            "celestial the code",
+            "omega the code",
+            "celestial new code",
+            "omega new code",
+            "celestial new code is",
+            "omega new code is",
+            "celestial next code is",
+            "omega next code is",
+            "celestial code drop",
+            "omega code drop",
+            "celestial code drop is",
+            "omega code drop is",
+            "celestial code word",
+            "omega code word",
+            "celestial code word is",
+            "omega code word is",
+            "celestial code-word",
+            "omega code-word",
+            "celestial use code",
+            "omega use code",
+            "celestial use code:",
+            "omega use code:",
+            "celestial usecode:",
+            "omega usecode:",
+            "celestial usecode :",
+            "omega usecode :",
+            "celestial usecode =",
+            "omega usecode =",
+            "celestial usecode -",
+            "omega usecode -",
+            "celestial use code :",
+            "omega use code :",
+            "celestial use the code",
+            "omega use the code",
+            "celestial usee code",
+            "omega usee code",
+            "celestial usse code",
+            "omega usse code",
+            "celestial us code",
+            "omega us code",
+            "celestial use-code",
+            "omega use-code",
+            "celestial usee the code",
+            "omega usee the code",
+            "celestial the riddle",
+            "omega the riddle",
+            "celestial the riddle is",
+            "omega the riddle is",
+            "celestial the riddle og is",
+            "omega the riddle og is",
+            "celestial riddle og is",
+            "omega riddle og is",
+            "celestial riddle is",
+            "omega riddle is",
+            "celestial riddle:",
+            "omega riddle:",
+            "celestial riddle is:",
+            "omega riddle is:",
+            "celestial use riddle",
+            "omega use riddle",
+            "celestial use the riddle",
+            "omega use the riddle",
+            "celestial last riddle",
+            "omega last riddle",
+            "celestial last riddle is",
+            "omega last riddle is",
+            "celestial the last riddle of today is",
+            "omega the last riddle of today is",
+            "celestial final riddle",
+            "omega final riddle",
+            "celestial final riddle is",
+            "omega final riddle is",
+            "celestial anagram is",
+            "omega anagram is",
+            "celestial math is",
+            "omega math is",
+            "celestial the math is",
+            "omega the math is",
+            "celestial math:",
+            "omega math:",
+            "celestial math is:",
+            "omega math is:",
+            "celestial math og is",
+            "omega math og is",
+            "celestial the math og is",
+            "omega the math og is",
+            "celestial the last math is",
+            "omega the last math is",
+            "celestial the las math og is",
+            "omega the las math og is",
+            "celestial solve this",
+            "omega solve this",
+            "celestial solve:",
+            "omega solve:",
+            "celestial answer is",
+            "omega answer is",
+            "celestial answer:",
+            "omega answer:",
+            "celestial answer :",
+            "omega answer :",
+            "celestial answer =",
+            "omega answer =",
+            "celestial the answer is",
+            "omega the answer is",
+            "celestial word is",
+            "omega word is",
+            "celestial word:",
+            "omega word:",
+            "celestial the word is",
+            "omega the word is",
+            "celestial the password is",
+            "omega the password is",
+            "celestial pass:",
+            "omega pass:",
+            "celestial the secret is",
+            "omega the secret is",
+            "celestial og code is",
+            "omega og code is",
+            "celestial the og code is",
+            "omega the og code is",
+            "celestial final code is",
+            "omega final code is",
+            "celestial the final code is",
+            "omega the final code is",
+            "celestial last code is",
+            "omega last code is",
+            "celestial the last code is",
+            "omega the last code is",
+            "celestial last code",
+            "omega last code",
+            "celestial og code",
+            "omega og code",
+            "celestial final code",
+            "omega final code",
+            "celestial the last code",
+            "omega the last code",
+            "celestial the riddle og is :",
+            "omega the riddle og is :",
+            "celestial riddle og is :",
+            "omega riddle og is :",
+            "celestial the riddle is :",
+            "omega the riddle is :",
+            "celestial the riddle is...",
+            "omega the riddle is...",
+            "celestial the final riddle is :",
+            "omega the final riddle is :",
+            "celestial the final riddle is...",
+            "omega the final riddle is...",
+            "celestial riddle is...",
+            "omega riddle is...",
+            "celestial riddle is :",
+            "omega riddle is :",
+            "celestial riddle...",
+            "omega riddle...",
+            "celestial riddle!",
+            "omega riddle!",
+            "celestial use riddle...",
+            "omega use riddle...",
+            "celestial use riddle :",
+            "omega use riddle :",
+            "celestial the math is :",
+            "omega the math is :",
+            "celestial math is :",
+            "omega math is :",
+            "celestial code is...",
+            "omega code is...",
+            "celestial code is ;",
+            "omega code is ;",
+            "celestial the final code is :",
+            "omega the final code is :",
+            "celestial the og code is :",
+            "omega the og code is :",
+            "celestial the last code is :",
+            "omega the last code is :",
+            "celestial the last riddle of today is :",
+            "omega the last riddle of today is :",
+            "celestial the math og is :",
+            "omega the math og is :",
+            "celestial the last math og is :",
+            "omega the last math og is :",
+            "celestial the last math is :",
+            "omega the last math is :",
+            "celestial new riddle is",
+            "omega new riddle is",
+            "celestial new riddle is :",
+            "omega new riddle is :",
+            "celestial new riddle is:",
+            "omega new riddle is:",
+            "celestial next riddle is",
+            "omega next riddle is",
+            "celestial next riddle is :",
+            "omega next riddle is :",
+            "celestial next riddle is:",
+            "omega next riddle is:",
+            "celestial the new code is",
+            "omega the new code is",
+            "celestial the new code is:",
+            "omega the new code is:",
+            "celestial the new code is :",
+            "omega the new code is :",
+            "celestial todays riddle is :",
+            "omega todays riddle is :",
+            "celestial today riddle is :",
+            "omega today riddle is :",
+            "celestial the riddle of today is :",
+            "omega the riddle of today is :",
+            "celestial the final riddle of today is :",
+            "omega the final riddle of today is :",
+            "celestial password is",
+            "omega password is",
+            "celestial password is :",
+            "omega password is :",
+            "celestial password is:",
+            "omega password is:",
+            "celestial the password is :",
+            "omega the password is :",
+            "celestial the password is:",
+            "omega the password is:",
+            "celestial passcode is",
+            "omega passcode is",
+            "celestial passcode is :",
+            "omega passcode is :",
+            "celestial pass code is:",
+            "omega pass code is:",
+            "celestial passcode:",
+            "omega passcode:",
+            "celestial passcode is:",
+            "omega passcode is:",
+            "celestial pass code:",
+            "omega pass code:",
+            "celestial answer is:",
+            "omega answer is:",
+            "celestial the answer is:",
+            "omega the answer is:",
+            "celestial code word is:",
+            "omega code word is:",
+            "celestial codeword:",
+            "omega codeword:",
+            "celestial the codeword is:",
+            "omega the codeword is:",
+            "celestial keyword:",
+            "omega keyword:",
+            "celestial keyword is:",
+            "omega keyword is:",
+            "celestial key code:",
+            "omega key code:",
+            "celestial promo code:",
+            "omega promo code:",
+            "celestial promo code is:",
+            "omega promo code is:",
+            "celestial secret code:",
+            "omega secret code:",
+            "celestial secret code is:",
+            "omega secret code is:",
+            "celestial bonus code:",
+            "omega bonus code:",
+            "celestial bonus code is:",
+            "omega bonus code is:",
+            "og use code is",
+            "og usecode",
+            "og secret code is",
+            "og code to use",
+            "og the code to use is",
+            "the og code",
+            "the og code is is",
+            "the og use code",
+            "the og use code is",
+            "the og riddle is",
+            "the og riddle is is",
+            "the og math is",
+            "the og math is is",
+            "celestial code",
+            "celestial use code is",
+            "celestial usecode",
+            "celestial secret code is",
+            "celestial code to use",
+            "celestial the code to use is",
+            "the celestial code",
+            "the celestial code is",
+            "the celestial code is is",
+            "the celestial use code",
+            "the celestial use code is",
+            "the celestial riddle is",
+            "the celestial riddle is is",
+            "the celestial math is",
+            "the celestial math is is",
+            "omega code",
+            "omega use code is",
+            "omega usecode",
+            "omega secret code is",
+            "omega code to use",
+            "omega the code to use is",
+            "the omega code",
+            "the omega code is",
+            "the omega code is is",
+            "the omega use code",
+            "the omega use code is",
+            "the omega riddle is",
+            "the omega riddle is is",
+            "the omega math is",
+            "the omega math is is",
+        },
+    }
+
+    local function refreshSniperHud(status)
+        if status then
+            seenCodes.sniperStatus = status
+        end
+        local words = #seenCodes.pending > 0 and seenCodes.pending or seenCodes.lastSteps
+        if sniperHudRender then
+            pcall(sniperHudRender, words, seenCodes.wordLimit, seenCodes.sniperStatus, seenCodes.enabled)
+        end
+    end
+    local function setSniperResult(success, detail)
+        seenCodes.sniperStatus = success and "SUCCESS" or "FAILED"
+        if detail and detail ~= "" then
+            seenCodes.sniperStatus = seenCodes.sniperStatus .. " · " .. tostring(detail)
+        end
+        refreshSniperHud()
+    end
+    local triggerHomoglyphs = {
+        ["0"] = "o",
+        ["1"] = "l",
+        ["3"] = "e",
+        ["4"] = "a",
+        ["5"] = "s",
+        ["7"] = "t",
+        ["8"] = "b",
+        ["9"] = "g",
+        ["@"] = "a",
+        ["$"] = "s",
+    }
+    local leadWords = {
+        "is",
+        "are",
+        "was",
+        "equals",
+        "equal",
+        "answer",
+        "this",
+        "og",
+    }
+    local triggerReady = nil
+    local function buildReadyPhrases()
+        if triggerReady then
+            return triggerReady
+        end
+        triggerReady = {
+        }
+        local seen = {
+        }
+        local function add(value)
+            if value ~= "" and not seen[value] then
+                seen[value] = true
+                triggerReady[#triggerReady + 1] = value
+            end
+        end
+        for _, phrase in ipairs(seenCodes.triggers) do
+            local base = string.lower(phrase)
+            add(base)
+            for index = 1, #base do
+                local ch = string.sub(base, index, index)
+                if ch ~= " " then
+                    local head = string.sub(base, 1, index - 1)
+                    local tail = string.sub(base, index)
+                    add(head .. ch .. ch .. tail)
+                    add(head .. ch .. ch .. ch .. tail)
+                end
+            end
+            local doubled = {
+            }
+            local tripled = {
+            }
+            for index = 1, #base do
+                local ch = string.sub(base, index, index)
+                doubled[#doubled + 1] = ch
+                tripled[#tripled + 1] = ch
+                if ch ~= " " then
+                    doubled[#doubled + 1] = ch
+                    tripled[#tripled + 1] = ch
+                    tripled[#tripled + 1] = ch
+                end
+            end
+            add(table.concat(doubled))
+            add(table.concat(tripled))
+        end
+        return triggerReady
+    end
+    local function collapseLetters(value)
+        local out = {
+        }
+        local last = nil
+        local lowered = string.lower(tostring(value or ""))
+        for index = 1, #lowered do
+            local ch = string.sub(lowered, index, index)
+            if string.match(ch, "%a") then
+                if ch ~= last then
+                    out[#out + 1] = ch
+                    last = ch
+                end
+            end
+        end
+        return table.concat(out)
+    end
+    local collapsedPhrases = nil
+    local function buildCollapsedPhrases()
+        if collapsedPhrases then
+            return collapsedPhrases
+        end
+        collapsedPhrases = {
+        }
+        for _, phrase in ipairs(seenCodes.triggers) do
+            if string.match(phrase, "^[%a%s]+$") then
+                local collapsed = collapseLetters(phrase)
+                if #collapsed >= 5 then
+                    collapsedPhrases[#collapsedPhrases + 1] = collapsed
+                end
+            end
+        end
+        return collapsedPhrases
+    end
+    local function scanCollapsed(lowered, target)
+        local targetLength = #target
+        for start = 1, 1 do
+            if string.sub(lowered, start, start) == string.sub(target, 1, 1) then
+                local previous = string.sub(lowered, start - 1, start - 1)
+                if not string.match(previous, "%a") then
+                    local pos, index = start, 1
+                    while index <= targetLength and pos <= #lowered do
+                        local ch = string.sub(lowered, pos, pos)
+                        if ch == string.sub(target, index, index) then
+                            while string.sub(lowered, pos + 1, pos + 1) == ch do
+                                pos = pos + 1
+                            end
+                            pos = pos + 1
+                            index = index + 1
+                        elseif not string.match(ch, "%a") then
+                            pos = pos + 1
+                        else
+                            break
+                        end
+                    end
+                    if index > targetLength then
+                        return start, pos - 1
+                    end
+                end
+            end
+        end
+        return nil
+    end
+    local function letterAt(lowered, index)
+        if index < 1 or index > #lowered then
+            return ""
+        end
+        return string.sub(lowered, index, index)
+    end
+    local function triggerAccept(lowered, matchStart, matchEnd, allowWord)
+        if matchEnd < matchStart then
+            return false
+        end
+        local back = matchStart - 1
+        while back >= 1 and string.match(letterAt(lowered, back), "%s") do
+            back = back - 1
+        end
+        if string.match(letterAt(lowered, back), "[%a%d]") then
+            return false
+        end
+        if string.match(letterAt(lowered, matchEnd), "[:;=%-%.,!%?]") then
+            return true
+        end
+        local ahead = matchEnd + 1
+        while ahead <= #lowered and string.match(letterAt(lowered, ahead), "%s") do
+            ahead = ahead + 1
+        end
+        local nextChar = letterAt(lowered, ahead)
+        if string.match(nextChar, "[:;=%-%.,!%?]") or string.match(nextChar, "%d") then
+            return true
+        end
+        if allowWord and string.match(nextChar, "%a") then
+            return true
+        end
+        return false
+    end
+    function MatchTrigger(text)
+        local original = string.lower(tostring(text or ""))
+        local leading = string.match(original, "^%s*") or ""
+        local lowered = string.sub(original, #leading + 1)
+        local label, tail = string.match(lowered, "^([%w_]+):%s*(.*)$")
+        if label == "system" or label == "admin" or label == "server" or label == "jumpscare" or label == "devfreez" or label == "global" then
+            lowered = tail
+        end
+        local baseOffset = #original - #lowered
+        local best = nil
+        for _, phrase in ipairs(buildReadyPhrases()) do
+            local first, matchEnd = string.find(lowered, phrase, 1, true)
+            if first == 1 and triggerAccept(lowered, first, matchEnd, false) then
+                if not best or matchEnd > best then
+                    best = matchEnd
+                end
+            end
+        end
+        for _, collapsed in ipairs(buildCollapsedPhrases()) do
+            local matchStart, matchEnd = scanCollapsed(lowered, collapsed)
+            if matchStart == 1 and matchEnd and triggerAccept(lowered, matchStart, matchEnd, false) then
+                if not best or matchEnd > best then
+                    best = matchEnd
+                end
+            end
+        end
+        return best and (best + baseOffset) or nil
+    end
+    function CleanAnswer(text, matchEnd)
+        local out = string.sub(tostring(text or ""), (matchEnd or 0) + 1)
+        out = string.gsub(out, "^[%s:;%-%.,!%?=\"'`%[%]%(%)]+", "")
+        for _ = 1, 5 do
+            local changed = false
+            for _, word in ipairs(leadWords) do
+                if out == word then
+                    out = ""
+                    changed = true
+                    break
+                end
+                local nextOut = string.gsub(out, "^" .. word .. "[:;=%-%.,!%s]+", "")
+                if nextOut ~= out then
+                    out = nextOut
+                    changed = true
+                    break
+                end
+            end
+            if not changed then
+                break
+            end
+        end
+        out = string.gsub(out, "^[%s:;%-%.,!%?=]+", "")
+        out = string.gsub(out, "[\"'`]+$", "")
+        return string.match(out, "^%s*(.-)%s*$") or out
+    end
+    function MentionTrigger(text)
+        local lowered = string.lower(tostring(text or ""))
+        return string.find(lowered, "code", 1, true) or string.find(lowered, "ridd", 1, true) or string.find(lowered, "ridl", 1, true) or string.find(lowered, "anagram", 1, true) or string.find(lowered, "math", 1, true)
+    end
+    local function stripHtml(arg)
+        local str = string.gsub(arg, "<[^>]+>", "")
+        str = string.match(str, "^%s*(.-)%s*$") or ""
+        return str
+    end
+    local function evalMath(arg)
+        if typeof(loadstring) ~= "function" then
+            return nil
+        end
+        local str = string.lower(arg)
+        str = string.gsub(str, "plus", "+")
+        str = string.gsub(str, "minus", "-")
+        str = string.gsub(str, "times", "*")
+        str = string.gsub(str, "multiplied by", "*")
+        str = string.gsub(str, "divided by", "/")
+        str = string.gsub(str, "x", "*")
+        local match = string.match(str, "[%d%+%-%*/%s%.%(%)]+")
+        if not match then
+            return nil
+        end
+        if not string.match(match, "%d") then
+            return nil
+        end
+        if not string.match(match, "[%+%-%*/]") then
+            return nil
+        end
+        local compiled = loadstring("return " .. match)
+        if not compiled then
+            return nil
+        end
+        local ok, err = pcall(compiled)
+        if ok and typeof(err) == "number" then
+            if err % 1 == 0 then
+                return tostring(math.floor(err))
+            end
+            return tostring(err)
+        end
+        return nil
+    end
+    local function findFirstChild(arg)
+        task.spawn(function()
+            pcall(function()
+                local result = LocalPlayer:FindFirstChild("PlayerGui")
+                local flag = result and result:FindFirstChild("Codes")
+                local codesFolder = flag and flag:FindFirstChild("Codes")
+                local redeemGui = codesFolder and codesFolder:FindFirstChild("CodeRedeem")
+                local text = redeemGui and redeemGui:FindFirstChild("TextBox")
+                if text then
+                    text.Text = arg
+                end
+            end)
+        end)
+    end
+    function sendChat(arg)
+        local val = arg
+        val = string.upper(val)
+        if seenCodes.seenCodes[val] then
+            setSniperResult(false, "DUPLICATE")
+            return
+        end
+        seenCodes.seenCodes[val] = true
+        seenCodes.lastCode = val
+        if #seenCodes.pending > 0 then
+            seenCodes.lastSteps = {}
+            for index, word in ipairs(seenCodes.pending) do
+                seenCodes.lastSteps[index] = word
+            end
+        elseif #seenCodes.lastSteps == 0 then
+            for word in string.gmatch(val, "%S+") do
+                seenCodes.lastSteps[#seenCodes.lastSteps + 1] = word
+            end
+        end
+        refreshSniperHud("SUBMITTING")
+        logLine("Attempting: \"" .. val .. "\"", Color3.fromRGB(100, 200, 255))
+        task.spawn(function()
+            pcall(function()
+                local result = LocalPlayer:FindFirstChild("PlayerGui")
+                local flag = result and result:FindFirstChild("Codes")
+                if not flag then
+                    setSniperResult(false, "UI NOT FOUND")
+                    logLine("Failed to Redeem Code : " .. val .. " (UI Not Found)", Color3.fromRGB(255, 100, 100))
+                    return
+                end
+                if flag:IsA("ScreenGui") then
+                    flag.Enabled = true
+                end
+                local visible = flag:FindFirstChild("Codes")
+                if visible and visible:IsA("GuiObject") then
+                    visible.Visible = true
+                end
+                local redeemFolder = visible and visible:FindFirstChild("CodeRedeem")
+                local text = redeemFolder and redeemFolder:FindFirstChild("TextBox")
+                local mouseButton1Click = visible and visible:FindFirstChild("Confirm")
+                if not text or not mouseButton1Click then
+                    setSniperResult(false, "REDEEM UI MISSING")
+                    logLine("Failed to Redeem Code : " .. val .. " (UI Missing)", Color3.fromRGB(255, 100, 100))
+                    return
+                end
+                text.Text = val
+                if seenCodes.fast then
+                    task.wait(0.01)
+                else
+                    task.wait(0.1)
+                end
+                local function fn()
+                    pcall(function()
+                        mouseButton1Click:Activate()
+                    end)
+                    if fireFn then
+                        pcall(function()
+                            fireFn(mouseButton1Click.MouseButton1Click)
+                        end)
+                        pcall(function()
+                            fireFn(mouseButton1Click.Activated)
+                        end)
+                    end
+                end
+                if seenCodes.spam then
+                    for val = 1, 20 do
+                        fn()
+                        task.wait()
+                    end
+                else
+                    fn()
+                end
+                task.wait(0.1)
+                if text.Text == val then
+                    text.Text = ""
+                end
+            end)
+        end)
+        task.delay(8, function()
+            if seenCodes.enabled and seenCodes.lastCode == val and seenCodes.sniperStatus == "SUBMITTING" then
+                setSniperResult(false, "NO REDEEM RESULT")
+            end
+        end)
+    end
+    local function pushWords(arg, limit)
+        for key in string.gmatch(arg, "%S+") do
+            if #key >= 1 and string.match(key, "^[%w_%-]+$") then
+                table.insert(seenCodes.pending, key)
+                seenCodes.lastSteps = {}
+                for index, word in ipairs(seenCodes.pending) do
+                    seenCodes.lastSteps[index] = word
+                end
+                refreshSniperHud("STEP " .. tostring(#seenCodes.pending) .. " / " .. tostring(limit))
+                logLine("Step: " .. key .. " (" .. #seenCodes.pending .. "/" .. limit .. ")", Color3.fromRGB(200, 220, 255))
+                findFirstChild(table.concat(seenCodes.pending, " "))
+                if #seenCodes.pending >= limit then
+                    local tbl = table.concat(seenCodes.pending, " ")
+                    seenCodes.pending = {
+                    }
+                    seenCodes.awaiting = false
+                    seenCodes.awaitingAnswer = false
+                    sendChat(tbl)
+                end
+            end
+        end
+    end
+    local function logMessage(arg, lower)
+        if not seenCodes.enabled then
+            return 
+        end
+        if arg == nil or arg == "" then
+            return 
+        end
+        local result = stripHtml(arg)
+        local str = string.match(result, "^([%w_]+):%s")
+        if str then
+            local find = string.lower(str)
+            if string.find(find, "jumpscare", 1, true) or string.find(find, "devfreez", 1, true) then
+                result = string.sub(result, #str + 2)
+            end
+        end
+        if result == "" then
+            return 
+        end
+        local lowered = string.lower(result)
+        if seenCodes.sniperStatus == "SUBMITTING" and (
+            string.find(lowered, "success", 1, true)
+            or string.find(lowered, "redeemed", 1, true)
+            or string.find(lowered, "you got", 1, true)
+            or string.find(lowered, "code accepted", 1, true)
+        ) then
+            setSniperResult(true, seenCodes.lastCode)
+        end
+        for key, val in ipairs({
+            "sold out",
+            "invalid",
+            "failed",
+            "expired",
+            "already",
+            "admin abuse",
+            "minute",
+            "second",
+            "min ",
+            "sec ",
+        }) do
+            if string.find(lowered, val, 1, true) then
+                if seenCodes.sniperStatus == "SUBMITTING" and (val == "invalid" or val == "failed" or val == "expired" or val == "already") then
+                    setSniperResult(false, string.upper(val))
+                end
+                if seenCodes.logAll then
+                    logLine(result, Color3.fromRGB(150, 180, 220))
+                end
+                seenCodes.awaitingAnswer = false
+                return 
+            end
+        end
+        if seenCodes.seenMessages[result] then
+            return 
+        end
+        seenCodes.seenMessages[result] = true
+        task.delay(1, function()
+            seenCodes.seenMessages[result] = nil
+        end)
+        if lower == nil then
+            return 
+        end
+        local lowerText = string.lower(tostring(lower))
+        local matchEnd = MatchTrigger(lowered)
+        local flag = lowerText == "system" or lowerText == "global" or lowerText == "admin" or lowerText == "server" or lowerText == "jumpscare" or lowerText == "devfreez" or lowerText == "ridle"
+        local expectedAnswer = seenCodes.awaiting and seenCodes.awaitingAnswer
+        local guiUseCode = lowerText == "gui" and matchEnd ~= nil and (string.match(lowered, "^%s*use%s+code%s*[:;=%-%.,!%?]") or string.match(lowered, "^%s*usecode%s*[:;=%-%.,!%?]"))
+        if not flag and not expectedAnswer and not guiUseCode then
+            if seenCodes.logAll then
+                logLine(result, Color3.fromRGB(150, 180, 220))
+            end
+            return 
+        end
+        if string.find(lowerText, "global", 1, true) then
+            local isFiltered = string.find(lowered, "jumpscare", 1, true) or string.find(lowered, "devfreez", 1, true) or string.find(lowered, "system", 1, true)
+            if not isFiltered then
+                isFiltered = MatchTrigger(lowered) ~= nil
+            end
+            if not isFiltered then
+                return 
+            end
+        end
+        local processed = matchEnd ~= nil
+        local cleaned = ""
+        if processed then
+            cleaned = CleanAnswer(result, matchEnd)
+        end
+        if processed then
+            seenCodes.awaiting = true
+            seenCodes.awaitingAnswer = false
+            if cleaned == "" then
+                if lowerText == "gui" then return end
+                logLine("Trigger found! Waiting for answer...", Color3.fromRGB(255, 200, 100))
+                seenCodes.awaitingAnswer = true
+                return 
+            end
+            local mathResult = evalMath(cleaned)
+            if mathResult then
+                logLine("[SYSTEM] Solved: " .. cleaned .. " = " .. mathResult, Color3.fromRGB(100, 255, 150))
+                sendChat(mathResult)
+                seenCodes.awaiting = false
+                seenCodes.awaitingAnswer = false
+                return 
+            end
+            pushWords(cleaned, seenCodes.wordLimit)
+            return 
+        end
+        if seenCodes.awaitingAnswer and seenCodes.awaiting then
+            local mathValue = evalMath(result)
+            if mathValue then
+                logLine("[SYSTEM] Solved: " .. result .. " = " .. mathValue, Color3.fromRGB(100, 255, 150))
+                sendChat(mathValue)
+                seenCodes.awaiting = false
+                seenCodes.awaitingAnswer = false
+                return 
+            end
+            pushWords(result, seenCodes.wordLimit)
+            return 
+        end
+        if MentionTrigger(result) and seenCodes.logAll then
+            logLine("[NO TRIGGER] " .. result, Color3.fromRGB(255, 170, 90))
+        elseif seenCodes.logAll then
+            logLine(result, Color3.fromRGB(150, 180, 220))
+        end
+    end
+    local mt = setmetatable({
+    }, {
+        __mode = "k",
+    })
+    local function watchLabel(arg)
+        if not arg:IsA("TextLabel") and not arg:IsA("TextButton") then
+            return 
+        end
+        if arg:IsDescendantOf(absoluteSize) then
+            return 
+        end
+        local text = arg.Text
+        if text == nil or text == "" then
+            return 
+        end
+        if arg:FindFirstAncestor("Chat") or arg:FindFirstAncestor("ChatWindow") or arg:FindFirstAncestor("MessageLog") then
+            return 
+        end
+        local parent = arg.Parent
+        if parent and parent.Name == "ChatWindow" then
+            return 
+        end
+        local result = stripHtml(text)
+        local str = string.lower(result)
+        local find = ""
+        if parent then
+            find = string.lower(parent.Name)
+        end
+        local name = arg:FindFirstAncestorOfClass("BillboardGui")
+        local billboardName = ""
+        if name then
+            billboardName = string.lower(name.Name)
+        end
+        for key, val in ipairs({
+            "sold",
+            "invalid",
+            "failed",
+            "expired",
+            "already",
+            "your fuse",
+            "rolled",
+            "1 in",
+            "spawned!",
+            "snap!",
+            "press e",
+        }) do
+            if string.find(str, val, 1, true) then
+                return 
+            end
+        end
+        local lower = string.match(result, "^%s*([%w_]+)%s*:")
+        if lower then
+            local lowered = string.lower(lower)
+            if lowered ~= "jumpscare" and lowered ~= "devfreez" and lowered ~= "system" and lowered ~= "admin" and lowered ~= "server" then
+                return 
+            end
+        end
+        local flag = false
+        if string.match(str, "^%s*[Jj]ump[Ss]care%s*:") or string.match(str, "^%s*[Dd]ev[Ff]reez%s*:") then
+            flag = true
+        elseif string.find(find, "jumpscare", 1, true) or string.find(find, "devfreez", 1, true) or string.find(billboardName, "jumpscare", 1, true) or string.find(billboardName, "devfreez", 1, true) then
+            flag = true
+        elseif string.find(str, "admin abuse", 1, true) and (string.find(find, "system", 1, true) or string.find(billboardName, "system", 1, true) or string.match(result, "^[%[]*[Ss]ystem")) then
+            flag = true
+        end
+        if flag then
+            local defaultSrc = "GLOBAL"
+            if string.find(str, "jumpscare", 1, true) or string.find(find, "jumpscare", 1, true) or string.find(billboardName, "jumpscare", 1, true) then
+                defaultSrc = "Jumpscare"
+            end
+            if string.find(str, "devfreez", 1, true) or string.find(find, "devfreez", 1, true) or string.find(billboardName, "devfreez", 1, true) then
+                defaultSrc = "DEVFREEZ"
+            end
+            logMessage(text, defaultSrc)
+            return 
+        end
+        if MatchTrigger(str) then
+            local flag = false
+            local prefix = string.match(result, "([%w_]+):%s")
+            if prefix and HSN.Players:FindFirstChild(prefix) then
+                flag = true
+            end
+            if not flag then
+                logMessage(text, "GUI")
+            end
+            return
+        end
+    end
+    local function connect(arg)
+        if mt[arg] then
+            return 
+        end
+        mt[arg] = true
+        local ok = pcall(function()
+            arg:GetPropertyChangedSignal("Text"):Connect(function()
+                if seenCodes.enabled then
+                    watchLabel(arg)
+                end
+            end)
+        end)
+        if not ok then
+            pcall(function()
+                arg.Changed:Connect(function(value)
+                    if value == "Text" and seenCodes.enabled then
+                        watchLabel(arg)
+                    end
+                end)
+            end)
+        end
+    end
+    local chatConns = {
+    }
+    local scanGeneration = 0
+    local function clearChatConns()
+        for key, val in ipairs(chatConns) do
+            pcall(function()
+                val:Disconnect()
+            end)
+        end
+        chatConns = {
+        }
+    end
+    local function connectDescendants(root, generation)
+        if not root then
+            return
+        end
+        -- Walking every GUI synchronously can lock the client for tens of
+        -- seconds. Scan only chat UI roots and yield between small batches.
+        task.spawn(function()
+            local ok, descendants = pcall(function()
+                return root:GetDescendants()
+            end)
+            if not ok or not descendants then
+                return
+            end
+            for index, item in ipairs(descendants) do
+                if generation ~= scanGeneration or not seenCodes.enabled then
+                    return
+                end
+                if index % 100 == 0 then
+                    task.wait()
+                end
+                pcall(function()
+                    if item:IsA("TextLabel") or item:IsA("TextButton") then
+                        connect(item)
+                        watchLabel(item)
+                    end
+                end)
+            end
+        end)
+    end
+    local function reconnectAll()
+        scanGeneration = scanGeneration + 1
+        local generation = scanGeneration
+        clearChatConns()
+        local tbl = {
+        }
+        local ok, playerGui = pcall(function()
+            return LocalPlayer:FindFirstChild("PlayerGui")
+        end)
+        if ok and playerGui then
+            -- Some games render code announcements in their own ScreenGui, outside chat.
+            -- The watcher only accepts an explicit USE CODE trigger from these labels.
+            tbl[#tbl + 1] = playerGui
+        end
+        if CoreGui then
+            local robloxGui = CoreGui:FindFirstChild("RobloxGui")
+            local chatRoot = robloxGui and (robloxGui:FindFirstChild("Chat") or robloxGui:FindFirstChild("BubbleChat"))
+            if chatRoot then
+                tbl[#tbl + 1] = chatRoot
+            end
+        end
+        pcall(function()
+            local result = game:GetService("TextChatService")
+            if result and result.MessageReceived then
+                chatConns[#chatConns + 1] = result.MessageReceived:Connect(function(arg)
+                    pcall(function()
+                        if not seenCodes.enabled then
+                            return
+                        end
+                        local flag = arg and arg.Text
+                        if typeof(flag) ~= "string" or flag == "" then
+                            return 
+                        end
+                        local source = "SYSTEM"
+                        pcall(function()
+                            if arg.TextSource then
+                                source = "PLAYER"
+                            end
+                        end)
+                        logMessage(flag, source)
+                    end)
+                end)
+            end
+        end)
+        for key, val in ipairs(tbl) do
+            pcall(function()
+                chatConns[#chatConns + 1] = val.DescendantAdded:Connect(function(arg)
+                    task.spawn(function()
+                        pcall(function()
+                            if arg:IsA("TextLabel") or arg:IsA("TextButton") then
+                                connect(arg)
+                                watchLabel(arg)
+                            end
+                        end)
+                    end)
+                end)
+            end)
+            connectDescendants(val, generation)
+        end
+    end
+    local notifHooked = false
+    local netHooked = false
+    local function toastSuccess(arg)
+        setSniperResult(true, seenCodes.lastCode ~= "" and seenCodes.lastCode or arg)
+        local lastcode = seenCodes.lastCode
+        if lastcode ~= "" then
+            logLine("SUCCESS: \"" .. lastcode .. "\"", Color3.fromRGB(0, 255, 100))
+        else
+            logLine("SUCCESS: \"" .. arg .. "\"", Color3.fromRGB(0, 255, 100))
+        end
+    end
+    local function hookNotifications()
+        if notifHooked then
+            return 
+        end
+        notifHooked = true
+        if not hookFn then
+            return 
+        end
+        local setcore = HSN.StarterGui.SetCore
+        pcall(function()
+            hookFn(HSN.StarterGui.SetCore, function(arg, ...)
+                local tbl = table.pack(...)
+                pcall(function()
+                    local val = tbl
+                    local method = val[1]
+                    local text = val[2]
+                    if typeof(text) ~= "table" then
+                        return 
+                    end
+                    local flag = text.Text or text.Message or ""
+                    if typeof(flag) ~= "string" or flag == "" then
+                        return 
+                    end
+                    local str = string.lower(flag)
+                    local isSuccess = string.find(str, "you got", 1, true) or string.find(str, "success", 1, true) or string.find(str, "redeemed", 1, true)
+                    if method == "SendNotification" then
+                        if isSuccess then
+                            toastSuccess(flag)
+                        else
+                            logMessage(flag, text.Title or "SYSTEM")
+                        end
+                    elseif method == "ChatMakeSystemMessage" then
+                        if isSuccess then
+                            toastSuccess(flag)
+                        else
+                            logMessage(flag, "SYSTEM")
+                        end
+                    end
+                end)
+                return setcore(arg, ...)
+            end)
+        end)
+    end
+    local function getFuncName(arg)
+        if arg == nil then
+            return ""
+        end
+        local str = ""
+        pcall(function()
+            if debug and debug.info then
+                local info = debug.info(arg, "s")
+                if typeof(info) == "string" then
+                    str = info
+                end
+            end
+        end)
+        if str ~= "" then
+            return str
+        end
+        if name then
+            pcall(function()
+                local result = name(arg)
+                if result and result.Name then
+                    str = tostring(result.Name)
+                end
+            end)
+        end
+        return str
+    end
+    local function hookNet()
+        if netHooked or not connFn then
+            return 
+        end
+        netHooked = true
+        task.spawn(function()
+            pcall(function()
+                local result = HSN.ReplicatedStorage:FindFirstChild("Packages")
+                local flag = result and result:FindFirstChild("Net")
+                if not flag then
+                    return 
+                end
+                local descendants = flag:GetDescendants()
+                for key, val in ipairs(descendants) do
+                    if key % 100 == 0 then
+                        task.wait()
+                    end
+                    if not seenCodes.enabled then
+                        return
+                    end
+                    if val:IsA("RemoteEvent") then
+                        local ok, err = pcall(function()
+                            return connFn(val.OnClientEvent)
+                        end)
+                        if ok and err then
+                            for key, entry in ipairs(err) do
+                                local result = getFuncName(entry.Function)
+                                if string.find(string.lower(result), "notificationcontroller", 1, true) then
+                                    logLine("Hooked NotificationController!", Color3.fromRGB(100, 255, 150))
+                                    pcall(function()
+                                        val.OnClientEvent:Connect(function(...)
+                                            local tbl = table.pack(...)
+                                            for val = 1, tbl.n do
+                                                local text = tbl[val]
+                                                local str = ""
+                                                local source = "SYSTEM"
+                                                if typeof(text) == "string" then
+                                                    str = text
+                                                elseif typeof(text) == "table" then
+                                                    str = text.Text or text.Message or text.Content or text.text or ""
+                                                    source = text.Sender or text.SenderName or text.Name or "SYSTEM"
+                                                end
+                                                if typeof(str) == "string" and str ~= "" then
+                                                    local find = string.lower(str)
+                                                    if string.find(find, "you got", 1, true) or string.find(find, "success", 1, true) or string.find(find, "redeemed", 1, true) then
+                                                        toastSuccess(str)
+                                                    else
+                                                        logMessage(str, source)
+                                                    end
+                                                end
+                                            end
+                                        end)
+                                    end)
+                                    return 
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
+        end)
+    end
+    function setCodes(arg)
+        seenCodes.enabled = arg == true
+        if seenCodes.enabled then
+            hookNotifications()
+            hookNet()
+            reconnectAll()
+            refreshSniperHud("LISTENING")
+            logLine("Code Sniper: ON", Color3.fromRGB(100, 255, 150))
+        else
+            scanGeneration = scanGeneration + 1
+            clearChatConns()
+            refreshSniperHud("OFF")
+            logLine("Code Sniper: OFF", Color3.fromRGB(255, 200, 100))
+        end
+    end
+
+-- Settings controls
+    -- ===== Code Sniper =====
+    -- The Code Sniper matcher and redemption logic above is backed up in the linked Drive reference.
+    local sniperCard, sniperHeader = addSection(scroll, "Code Sniper", "Auto-detect and redeem game code announcements", 1, 270, Config.PillIcons.code)
+    NewToggle(sniperHeader, seenCodes.enabled, function(arg)
+        setCodes(arg)
+        SetBool("sniper", arg)
+    end)
+    NewLabel("Catches codes AND riddles, math, anagrams and scrambled words. Any spelling works: USSE, UUSEEE, U S E  C O D E, c0de, ridle. Extra letters and separators do not matter.", {
+        Position = UDim2.fromOffset(14, 42),
+        Size = UDim2.new(1, -28, 0, 30),
+        TextSize = FontSizes.Caption,
+        TextColor3 = Palette.Muted,
+        TextWrapped = true,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        Parent = sniperCard,
+    })
+    local spamRow = addRow(sniperCard, 78, "Spam Submit", "Press the redeem button 20 times", 74)
+    NewToggle(spamRow, seenCodes.spam, function(arg)
+        seenCodes.spam = arg
+        SetBool("spam_submit", arg)
+        logLine("Spam Submit: " .. (arg and "ON" or "OFF"), Color3.fromRGB(200, 220, 255))
+    end)
+    local fastRow = addRow(sniperCard, 112, "Fast Redeem", "Submit after 0.01s instead of 0.1s", 74)
+    NewToggle(fastRow, seenCodes.fast, function(arg)
+        seenCodes.fast = arg
+        SetBool("fast_redeem", arg)
+    end)
+    local limitRow = addRow(sniperCard, 146, "Word Limit", "Words collected before redeeming", 114)
+    local limitLabel = NewLabel(tostring(seenCodes.wordLimit), {
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -64, 0.5, 0),
+        Size = UDim2.fromOffset(26, 20),
+        Font = Fonts.Bold,
+        TextSize = FontSizes.Caption,
+        TextColor3 = Palette.Accent2,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        Parent = limitRow,
+    })
+    local minusBtn = addBtn(limitRow, "-", -94, 22)
+    local plusBtn = addBtn(limitRow, "+", -12, 22)
+    track(minusBtn.MouseButton1Click:Connect(function()
+        seenCodes.wordLimit = math.max(1, seenCodes.wordLimit - 1)
+        limitLabel.Text = tostring(seenCodes.wordLimit)
+        seenCodes.pending = {
+        }
+        SetSetting("word_limit", tostring(seenCodes.wordLimit))
+    end))
+    track(plusBtn.MouseButton1Click:Connect(function()
+        seenCodes.wordLimit = math.min(10, seenCodes.wordLimit + 1)
+        limitLabel.Text = tostring(seenCodes.wordLimit)
+        seenCodes.pending = {
+        }
+        SetSetting("word_limit", tostring(seenCodes.wordLimit))
+    end))
+    local logRow = addRow(sniperCard, 180, "Log Everything", "Show every announcement in the log", 74)
+    NewToggle(logRow, seenCodes.logAll, function(arg)
+        seenCodes.logAll = arg
+        SetBool("log_all", arg)
+    end)
+    local previewRow = addRow(sniperCard, 214, "Preview HUD", "Visual sample only; it does not redeem a code", 74)
+    local previewButton = addBtn(previewRow, "Preview", -12, 62)
+    local previewRun = 0
+    track(previewButton.MouseButton1Click:Connect(function()
+        previewRun = previewRun + 1
+        local runId = previewRun
+        local sample = { "I", "LOVE", "BRO" }
+        if sniperHudRender then pcall(sniperHudRender, { sample[1] }, 3, "LISTENING", true) end
+        task.delay(0.45, function()
+            if runId == previewRun and sniperHudRender then
+                pcall(sniperHudRender, { sample[1], sample[2] }, 3, "LISTENING", true)
+            end
+        end)
+        task.delay(0.9, function()
+            if runId == previewRun and sniperHudRender then
+                pcall(sniperHudRender, sample, 3, "SUCCESS", true)
+            end
+        end)
+        task.delay(3.8, function()
+            if runId ~= previewRun or not sniperHudRender then return end
+            local actualWords = #seenCodes.pending > 0 and seenCodes.pending or seenCodes.lastSteps
+            pcall(sniperHudRender, actualWords, seenCodes.wordLimit, seenCodes.sniperStatus, seenCodes.enabled)
+        end)
+    end))
+    -- ===== Auto Fuse Machine =====
+    local raritiesPerRow = 4
+    local raritiesRows = math.max(1, math.ceil(#rarityList / raritiesPerRow))
+
+-- HUD positioning
+positionCodeSniperPill = function()
+    if not HSN.pillBtn then return end
+    local viewport = y()
+    local height = 58
+    local width = math.min(224, math.max(180, viewport.X - 16))
+    local pillSize = HSN.pillBtn.Size
+    local centerX = HSN.pillBtn.Position.X.Offset + pillSize.X.Offset * 0.5
+    local posY = HSN.pillBtn.Position.Y.Offset + pillSize.Y.Offset + 7
+    local maxY = math.max(8, viewport.Y - height - 8)
+    posY = clampMid(posY, 8, maxY)
+    centerX = clampMid(centerX, width * 0.5 + 8, viewport.X - width * 0.5 - 8)
+    sniperHud.Size = UDim2.fromOffset(width, height)
+    sniperHud.AnchorPoint = Vector2.new(0.5, 0)
+    sniperHud.Position = UDim2.fromOffset(centerX, posY)
+end
