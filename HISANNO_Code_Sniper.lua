@@ -635,7 +635,7 @@ AutoWriteKnob.Position = autoWriteEnabled and UDim2.new(1, -22, 0.5, -10) or UDi
 
 local lastToggleTime = 0
 local function toggleAutoWrite()
-    if tick() - lastToggleTime < 0.15 then return end
+    if tick() - lastToggleTime < 0.35 then return end
     lastToggleTime = tick()
 
     autoWriteEnabled = not autoWriteEnabled
@@ -666,12 +666,6 @@ end
 
 -- MULTI-EVENT BINDING FOR MOBILE TOUCH STABILITY --
 AutoWriteButton.Activated:Connect(toggleAutoWrite)
-AutoWriteButton.MouseButton1Click:Connect(toggleAutoWrite)
-AutoWriteButton.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        toggleAutoWrite()
-    end
-end)
 
 local HeaderAccent = Instance.new("Frame")
 HeaderAccent.Name = "TitleDivider"

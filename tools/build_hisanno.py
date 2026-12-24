@@ -235,6 +235,20 @@ def main():
         label="toggle->setCodes")
 
     seg_gui = rep(seg_gui,
+        "AutoWriteButton.Activated:Connect(toggleAutoWrite)\n"
+        "AutoWriteButton.MouseButton1Click:Connect(toggleAutoWrite)\n"
+        "AutoWriteButton.InputBegan:Connect(function(input)\n"
+        "    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then\n"
+        "        toggleAutoWrite()\n"
+        "    end\n"
+        "end)",
+        "AutoWriteButton.Activated:Connect(toggleAutoWrite)",
+        label="master-switch-single-binding")
+
+    seg_gui = rep(seg_gui, "if tick() - lastToggleTime < 0.15 then return end",
+                  "if tick() - lastToggleTime < 0.35 then return end", label="master-toggle-debounce")
+
+    seg_gui = rep(seg_gui,
         "local function decr()\n"
         "    _submitAfter = math.max(1, _submitAfter - 1)\n"
         "    Count.Text = tostring(_submitAfter)\n"
