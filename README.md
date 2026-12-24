@@ -59,25 +59,24 @@ fallback — `getconnections` + `c:Fire`). Никакого своего GUI/б�
 Тест не стартует, пока идёт сбор настоящего кода или сабмит, и требует
 включённого снайпера (верхний тоггл).
 
-### Если тест пишет «not found» — как найти реальный анонс игры
+### Реальные анонс-ремоуты этой игры (найдены по дампу)
 
-Резолвер ремоута пробует: хук `hookNet` → `_G.PhiNotifyRemote` → поиск
-коннекта `NotificationController` в `Packages.Net` → ремоуты по именам
-(`notif`/`announc`/`broadcast`) сначала в Net, потом по всему
-ReplicatedStorage. Если всё равно `not found` — запусти диагностику
-(только читает структуру, ничего не фаерит):
+Диагностика (`tools/find_announcement_gui.lua`, только читает структуру)
+показала: игровой анонс идёт через **`RE_Announcement`** и **`RE_ServerNotify`**
+в `Packages.Net` (обработчик — `AnnouncementController`, GUI — `AdminAnnounceGui`),
+плюс `RE_NotificationService/Notify`. Именно поэтому старый поиск по
+`NotificationController` не находил ремоут. Теперь `hookNet` хукает эти три
+ремоута по точным именам (работает и без getconnections) + скан по
+контроллеру `AnnouncementController`/`GlobalPlayerAnnounceClient` для других
+игр, а self-test фаерит сначала `RE_Announcement`: игра показывает настоящий
+баннер `AdminAnnounceGui`, снайпер получает событие как серверное.
+
+Если в другой игре тест снова напишет `not found` — запусти диагностику и
+пришли скрин её окна:
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/hisannolua/CodeSniper/arena/07785cce-codesniper/tools/find_announcement_gui.lua"))()
 ```
-
-Лучше всего — в момент, когда на экране висит настоящий анонс (например,
-старт ADMIN ABUSE). Скрипт покажет окно со списком: ScreenGui в PlayerGui,
-лейблы с анонсоподобным текстом и их полные пути, все ремоуты из
-`Packages.Net`, ремоуты с announce-именами по всему ReplicatedStorage и у
-какого ремоута коннект от NotificationController (если есть getconnections).
-Проскролль окно и пришли скриншот — по нему будет виден точный путь
-реального GUI/ремоута анонсов.
 
 ## Триггеры: 604 → 2480 (только по теме CODE)
 
