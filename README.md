@@ -72,11 +72,13 @@ fallback — `getconnections` + `c:Fire`). Никакого своего GUI/б�
    PLAYER — только в лог и не триггерят.
 3. **SetCore-хук** (`hookfunction` на `StarterGui.SetCore`):
    `SendNotification` / `ChatMakeSystemMessage`.
-4. **`hookNet`**: скан `Packages.Net`, хук первого RemoteEvent, чей обработчик
-   по source — `NotificationController` (retry 20×0.5с, пока не появится Net).
-   В этой игре контроллер называется `AnnouncementController`, поэтому
-   `hookNet` здесь ничего не находит — и это нормально: коды приходят
-   каналами 1–3, ровно как в рабочем референсе.
+4. **`hookNet`** (адаптация под эту игру): ремоуты `RE_Announcement` /
+   `RE_ServerNotify` / `RE_NotificationService/Notify` хукются по точным именам
+   (retry 20×0.5с, пока не появится Net) + скан остальных RemoteEvent в Net по
+   source обработчика (`AnnouncementController` / `NotificationController` /
+   `GlobalPlayerAnnounceClient`) и по анонс-имени. Именно через
+   `RE_Announcement` в этой игре идут код-анонсы, поэтому этот канал — основной;
+   каналы 1–3 работают параллельно как резерв.
 
 Диагностика Finder'а показала, что игровой анонс идёт через `RE_Announcement`
 и `RE_ServerNotify` в `Packages.Net` (GUI — `AdminAnnounceGui`) — именно
@@ -88,13 +90,19 @@ fallback — `getconnections` + `c:Fire`). Никакого своего GUI/б�
 попадут ни в консоль, ни в шаги кода ни с какого канала; одиночное слово-шаг
 `ROLLED` фильтр не трогает.
 
+GUI-гейт в `logMessage` обобщён: раньше лейбл принимался только если начинался
+с `USE CODE:`/`USECODE:`, а триггер-онли анонс (`OG LAST CODE USE:` без слов в
+том же сообщении) сразу выходил без `awaitingAnswer` — теперь любой совпавший
+триггер с GUI-источника ставит ожидание слов, и многокомпонентные дропы
+собираются полностью.
+
 Формат пэйлоада хендлера `AnnouncementController` по-прежнему не зафиксирован
 (строка или таблица) — он нужен только чтобы TEST показывал настоящий баннер
 игры. Тест по-прежнему **фаерит** `RE_Announcement` двумя формами на каждое
 сообщение (строка + таблица без Title; лишние аргументы раньше принимались
 за шаги) и слушает свой же фаер листенером, поэтому в логе снова видны
 `Step:`/`Attempting:`. Приём реальных кодов от дампа не зависит — он работает
-каналами референса. Если захочешь идеальный TEST-баннер, пришли вывод
+хуком на `RE_Announcement` + каналами референса. Если захочешь идеальный TEST-баннер, пришли вывод
 `tools/dump_announce_handler.lua` (**v3**: полный дамп по анонсам — Net-ремоуты,
 GUI-деревья, контроллеры, getinfo/getconstants/getupvalues хендлеров + live-захват:
 аргументы ремоутов, system-чат, лейблы, SetCore; консоль сворачивается кнопкой

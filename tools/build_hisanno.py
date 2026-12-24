@@ -637,6 +637,24 @@ def main():
         "        if seenCodes.sniperStatus == \"SUBMITTING\" and (\n",
         label="roll-guard-logmessage")
 
+    # --- GUI trigger gate: accept ANY matched trigger from GUI labels
+    # (watchLabel already requires MatchTrigger at string start + blocklists
+    # noise). Reference only accepted ^use code/^usecode, so tiered triggers
+    # like "OG LAST CODE USE:" from the banner label were dropped.
+    seg_d = rep(seg_d,
+        "        local guiUseCode = lowerText == \"gui\" and matchEnd ~= nil and (string.match(lowered, \"^%s*use%s+code%s*[:;=%-%.,!%?]\") or string.match(lowered, \"^%s*usecode%s*[:;=%-%.,!%?]\"))\n",
+        "        local guiUseCode = lowerText == \"gui\" and matchEnd ~= nil\n",
+        label="gui-trigger-generalize")
+
+    # --- GUI trigger-only: do not bail out before awaitingAnswer is set, or
+    # following word announcements (multi-part drops) can never be collected.
+    seg_d = rep(seg_d,
+        "            if cleaned == \"\" then\n"
+        "                if lowerText == \"gui\" then return end\n",
+        "            if cleaned == \"\" then\n"
+        "                -- gui trigger-only also waits for following word announcements (multi-part drops)\n",
+        label="gui-trigger-no-bail")
+
     # --- self-test via ONLY fake game announcements through the game's own
     # NotificationController RemoteEvent. No own GUI/banner/labels at all.
     # Sequence like a real drop: msg1 = any trigger, then each word its own message.
@@ -860,14 +878,132 @@ def main():
         "    function setCodes(arg)\n        seenCodes.enabled = arg == true\n        _enabled = seenCodes.enabled\n",
         label="setCodes-sync")
 
-    # --- hookNet: ORIGINAL reference mechanism kept as-is (Packages.Net scan,
-    # hook first RemoteEvent whose handler source is NotificationController,
-    # with the retry patch above). In this game the controller is named
-    # AnnouncementController, so hookNet matches nothing here and real drops
-    # arrive via the reference channels: GUI label watcher (watchLabel already
-    # blocklists "rolled"/"1 in"), TextChatService watcher, StarterGui.SetCore
-    # hook. Roll texts from remote/chat paths are dropped by the roll guards
-    # in logMessage/handleExternalAnnouncement.
+    # --- hookNet rewrite: this game's announcement remotes are RE_Announcement /
+    # RE_ServerNotify / RE_NotificationService/Notify (controller: AnnouncementController,
+    # found via the user's GUI dump), not NotificationController. Hook by exact name
+    # (works without getconnections) plus controller-source match for other games.
+    _new_hooknet = (
+        "    local function hookNet()\n"
+        "        if netHooked then\n"
+        "            return\n"
+        "        end\n"
+        "        netHooked = true\n"
+        "        task.spawn(function()\n"
+        "            pcall(function()\n"
+        "                local function onNotify(...)\n"
+        "                    local tbl = table.pack(...)\n"
+        "                    for val = 1, tbl.n do\n"
+        "                        local text = tbl[val]\n"
+        "                        local str = \"\"\n"
+        "                        local source = \"SYSTEM\"\n"
+        "                        if typeof(text) == \"string\" then\n"
+        "                            str = text\n"
+        "                        elseif typeof(text) == \"table\" then\n"
+        "                            str = text.Text or text.Message or text.Content or text.text or \"\"\n"
+        "                            source = text.Sender or text.SenderName or text.Name or \"SYSTEM\"\n"
+        "                        end\n"
+        "                        if typeof(str) == \"string\" and str ~= \"\" then\n"
+        "                            local find = string.lower(str)\n"
+        "                            if string.find(find, \"you got\", 1, true) or string.find(find, \"success\", 1, true) or string.find(find, \"redeemed\", 1, true) then\n"
+        "                                toastSuccess(str)\n"
+        "                            else\n"
+        "                                handleExternalAnnouncement(str, source)\n"
+        "                            end\n"
+        "                        end\n"
+        "                    end\n"
+        "                end\n"
+        "                local candidates = {}\n"
+        "                local function addCandidate(remote, preferred)\n"
+        "                    if not remote then\n"
+        "                        return\n"
+        "                    end\n"
+        "                    for _, existing in ipairs(candidates) do\n"
+        "                        if existing == remote then\n"
+        "                            return\n"
+        "                        end\n"
+        "                    end\n"
+        "                    candidates[#candidates + 1] = remote\n"
+        "                    if preferred and not hookedNotifyRemote then\n"
+        "                        hookedNotifyRemote = remote\n"
+        "                    end\n"
+        "                end\n"
+        "                local function controllerLooksAnnounce(fn)\n"
+        "                    local lower = string.lower(getFuncName(fn))\n"
+        "                    return string.find(lower, \"notificationcontroller\", 1, true)\n"
+        "                        or string.find(lower, \"announcementcontroller\", 1, true)\n"
+        "                        or string.find(lower, \"globalplayerannounce\", 1, true)\n"
+        "                end\n"
+        "                local netFolder = nil\n"
+        "                for _attempt = 1, 20 do\n"
+        "                    local packages = ReplicatedStorage:FindFirstChild(\"Packages\")\n"
+        "                    netFolder = packages and packages:FindFirstChild(\"Net\")\n"
+        "                    if netFolder then\n"
+        "                        break\n"
+        "                    end\n"
+        "                    if not seenCodes.enabled then\n"
+        "                        return\n"
+        "                    end\n"
+        "                    task.wait(0.5)\n"
+        "                end\n"
+        "                if not netFolder then\n"
+        "                    return\n"
+        "                end\n"
+        "                addCandidate(netFolder:FindFirstChild(\"RE_Announcement\"), true)\n"
+        "                addCandidate(netFolder:FindFirstChild(\"RE_ServerNotify\"), false)\n"
+        "                addCandidate(netFolder:FindFirstChild(\"RE_NotificationService/Notify\"), false)\n"
+        "                local notifService = netFolder:FindFirstChild(\"RE_NotificationService\")\n"
+        "                if notifService then\n"
+        "                    addCandidate(notifService:FindFirstChild(\"Notify\"), false)\n"
+        "                end\n"
+        "                local descendants = netFolder:GetDescendants()\n"
+        "                for key, val in ipairs(descendants) do\n"
+        "                    if key % 100 == 0 then\n"
+        "                        task.wait()\n"
+        "                    end\n"
+        "                    if not seenCodes.enabled then\n"
+        "                        return\n"
+        "                    end\n"
+        "                    if val:IsA(\"RemoteEvent\") then\n"
+        "                        local isCandidate = false\n"
+        "                        if connFn then\n"
+        "                            local ok, err = pcall(function()\n"
+        "                                return connFn(val.OnClientEvent)\n"
+        "                            end)\n"
+        "                            if ok and err then\n"
+        "                                for _, entry in ipairs(err) do\n"
+        "                                    if controllerLooksAnnounce(entry.Function) then\n"
+        "                                        isCandidate = true\n"
+        "                                        break\n"
+        "                                    end\n"
+        "                                end\n"
+        "                            end\n"
+        "                        end\n"
+        "                        if not isCandidate then\n"
+        "                            local n = string.lower(val.Name)\n"
+        "                            if string.find(n, \"announcement\", 1, true) or string.find(n, \"servernotify\", 1, true) or string.find(n, \"notification\", 1, true) then\n"
+        "                                isCandidate = true\n"
+        "                            end\n"
+        "                        end\n"
+        "                        if isCandidate then\n"
+        "                            addCandidate(val, val.Name == \"RE_Announcement\")\n"
+        "                        end\n"
+        "                    end\n"
+        "                end\n"
+        "                if #candidates == 0 then\n"
+        "                    return\n"
+        "                end\n"
+        "                for _, remote in ipairs(candidates) do\n"
+        "                    pcall(function()\n"
+        "                        remote.OnClientEvent:Connect(onNotify)\n"
+        "                    end)\n"
+        "                end\n"
+        "                logLine(\"Hooked announcement remotes: \" .. tostring(#candidates), Color3.fromRGB(100, 255, 150))\n"
+        "            end)\n"
+        "        end)\n"
+        "    end\n"
+    )
+    seg_d, _hooknet_n = re.subn(r"    local function hookNet\(\)[\s\S]*?(?=    local function resolveTestNotifyRemote\(\))", lambda _m: _new_hooknet, seg_d, count=1)
+    assert _hooknet_n == 1, "hookNet rewrite failed"
 
     # --- fireTestNotifyRemote rewrite: the game's AnnouncementController handler may
     # expect a string, a table payload, or (title, text). Fire all three shapes per
