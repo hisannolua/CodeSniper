@@ -852,7 +852,7 @@ end)
 RetypeState.Position = UDim2.new(1, -50, 0.5, -10)
 
 local TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))
-makeLabel(TestCard, "Title", "Self-test (real GUI announce)", UDim2.new(0, 190, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
+makeLabel(TestCard, "Title", "Self-test (fake announcements)", UDim2.new(0, 190, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
 local TestButton = Instance.new("TextButton")
 TestButton.Name = "Test"
 TestButton.Size = UDim2.fromOffset(62, 26)
@@ -4717,69 +4717,6 @@ local fireFn = firesignal
         end
         return false
     end
-    local function setTestBanner(text)
-        local banner = GUI:FindFirstChild("TestAnnounceBanner")
-        if banner then
-            banner.Text = text
-            return banner
-        end
-        banner = Instance.new("TextLabel")
-        banner.Name = "TestAnnounceBanner"
-        banner.AnchorPoint = Vector2.new(0.5, 0)
-        banner.Position = UDim2.new(0.5, 0, 0, 84)
-        banner.Size = UDim2.new(1, -80, 0, 46)
-        banner.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-        banner.BackgroundTransparency = 0.25
-        banner.BorderSizePixel = 0
-        banner.Text = text
-        banner.TextColor3 = Color3.fromRGB(245, 245, 245)
-        banner.Font = Enum.Font.GothamBold
-        banner.TextSize = 20
-        banner.TextWrapped = true
-        banner.ZIndex = 50
-        banner.Parent = GUI
-        addCorner(banner, 10)
-        addStroke(banner, COLORS.White, 1, 0.7)
-        return banner
-    end
-    local function clearTestBanner()
-        local banner = GUI:FindFirstChild("TestAnnounceBanner")
-        if banner then
-            banner:Destroy()
-        end
-    end
-    local function runGuiLabelTest(fullText)
-        local pg = playerGui or player:FindFirstChildOfClass("PlayerGui")
-        if not pg then
-            return false
-        end
-        local gui = Instance.new("ScreenGui")
-        gui.Name = "HISANNOAnnounceTestUI"
-        gui.ResetOnSpawn = false
-        gui.DisplayOrder = 98
-        local label = Instance.new("TextLabel")
-        label.Name = "Announce"
-        label.AnchorPoint = Vector2.new(0.5, 0)
-        label.Position = UDim2.new(0.5, 0, 0, 84)
-        label.Size = UDim2.new(1, -80, 0, 46)
-        label.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-        label.BackgroundTransparency = 0.25
-        label.BorderSizePixel = 0
-        label.Text = fullText
-        label.TextColor3 = Color3.fromRGB(245, 245, 245)
-        label.Font = Enum.Font.GothamBold
-        label.TextSize = 20
-        label.TextWrapped = true
-        label.ZIndex = 50
-        label.Parent = gui
-        gui.Parent = pg
-        task.delay(2.5, function()
-            pcall(function()
-                gui:Destroy()
-            end)
-        end)
-        return true
-    end
     local _selfTestRunning = false
     function runSelfTest()
         if _selfTestRunning then
@@ -4800,37 +4737,48 @@ local fireFn = firesignal
         end
         _selfTestRunning = true
         task.spawn(function()
-            -- Real announcement channel, in-game format: trigger-only first,
-            -- then one code word per following announcement, like a real drop.
-            local limit = seenCodes.wordLimit
-            local words = {}
-            words[1] = "HISANNO" .. tostring(math.random(1000, 9999))
-            if limit >= 2 then words[2] = "TEST" end
-            for i = 3, limit do words[i] = "PART" .. tostring(i) end
+            -- ONLY fake game announcements through the game's own NotificationController
+            -- remote (no own GUI/banner/labels): msg1 = trigger, then one word per message.
             local remote = resolveTestNotifyRemote()
-            local usedRemote = false
-            if remote then
-                usedRemote = fireTestNotifyRemote(remote, "USE CODE:")
+            if not remote then
+                logLine("[self-test] game announcement remote (NotificationController) not found - cannot send fake announcement", COLORS.Red)
+                _selfTestRunning = false
+                return
             end
-            if usedRemote then
-                logLine("[self-test] real channel: game NotificationController remote -> announcement GUI + sniper hook", COLORS.Text)
-                setTestBanner("USE CODE:")
-                local announced = "USE CODE:"
-                for _, word in ipairs(words) do
-                    task.wait(0.45)
-                    if not seenCodes.enabled then
+            local limit = seenCodes.wordLimit
+            local function randomWord()
+                local letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                local w = ""
+                for _i = 1, math.random(4, 7) do
+                    local idx = math.random(1, #letters)
+                    w = w .. string.sub(letters, idx, idx)
+                end
+                return w
+            end
+            local words = {}
+            while #words < limit do
+                local w = randomWord()
+                local dup = false
+                for _, existing in ipairs(words) do
+                    if existing == w then
+                        dup = true
                         break
                     end
-                    fireTestNotifyRemote(remote, word)
-                    announced = announced .. " " .. word
-                    setTestBanner(announced)
                 end
-            else
-                logLine("[self-test] real channel: on-screen announcement GUI label (game remote not found)", COLORS.Text)
-                runGuiLabelTest("USE CODE: " .. table.concat(words, " "))
+                if not dup then
+                    words[#words + 1] = w
+                end
+            end
+            logLine("[self-test] fake GAME announcements: trigger + " .. tostring(limit) .. " word(s): " .. table.concat(words, " "), COLORS.Text)
+            fireTestNotifyRemote(remote, "USE CODE:")
+            for _, word in ipairs(words) do
+                task.wait(0.45)
+                if not seenCodes.enabled then
+                    break
+                end
+                fireTestNotifyRemote(remote, word)
             end
             task.wait(0.8)
-            clearTestBanner()
             if seenCodes.enabled then
                 if _autoAccept then
                     logLine("[self-test] done: watch Attempting/Success in the log above", COLORS.Text)
