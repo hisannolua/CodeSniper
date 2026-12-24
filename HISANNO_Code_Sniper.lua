@@ -4215,13 +4215,16 @@ local fireFn = firesignal
         return off
     end
     local function _foldUnicode(str)
+        if not string.find(str, "[\128-\255]") and not string.find(str, "\t", 1, true) then
+            return str
+        end
         local out = {}
         local i = 1
         local n = #str
         while i <= n do
             local b = string.byte(str, i)
             if b < 128 then
-                out[#out + 1] = string.char(b)
+                out[#out + 1] = string.char(b == 9 and 32 or b)
                 i = i + 1
             else
             local cp, len
@@ -4263,6 +4266,8 @@ local fireFn = firesignal
                 mapped = string.char(65 + cp - 127280)
             elseif cp >= 127312 and cp <= 127337 then
                 mapped = string.char(65 + cp - 127312)
+            elseif cp == 8203 or cp == 8204 or cp == 8205 or cp == 8288 or cp == 65279 then
+                mapped = ""
             else
                 mapped = _conf[cp]
                 if not mapped then
@@ -4322,33 +4327,7 @@ local fireFn = firesignal
     local function normalizeAnnounceText(text)
         local s = tostring(text or "")
         s = _foldUnicode(s)
-        s = string.gsub(s, "\226\128[\139\140\141]", "")
-        s = string.gsub(s, "\226\129\160", "")
-        s = string.gsub(s, "\239\187\191", "")
-        s = string.gsub(s, "\208\144", "A")
-        s = string.gsub(s, "\208\146", "B")
-        s = string.gsub(s, "\208\149", "E")
-        s = string.gsub(s, "\208\154", "K")
-        s = string.gsub(s, "\208\156", "M")
-        s = string.gsub(s, "\208\157", "H")
-        s = string.gsub(s, "\208\158", "O")
-        s = string.gsub(s, "\208\160", "P")
-        s = string.gsub(s, "\208\161", "C")
-        s = string.gsub(s, "\208\162", "T")
-        s = string.gsub(s, "\208\165", "X")
-        s = string.gsub(s, "\208\176", "a")
-        s = string.gsub(s, "\208\178", "b")
-        s = string.gsub(s, "\208\181", "e")
-        s = string.gsub(s, "\208\186", "k")
-        s = string.gsub(s, "\208\188", "m")
-        s = string.gsub(s, "\208\189", "h")
-        s = string.gsub(s, "\208\190", "o")
-        s = string.gsub(s, "\209\128", "p")
-        s = string.gsub(s, "\209\129", "c")
-        s = string.gsub(s, "\209\130", "t")
-        s = string.gsub(s, "\209\131", "y")
-        s = string.gsub(s, "\209\133", "x")
-        s = string.gsub(s, "\t", " ")
+        if string.find(s, "%w %w") then
         local _parts = {}
         local _start = 1
         while true do
@@ -4394,8 +4373,11 @@ local fireFn = firesignal
             end
             s = table.concat(_words, " ")
         end
+        end
         s = string.gsub(s, "%s+([:;,.!?])", "%1")
-        s = string.match(s, "^%s*(.-)%s*$") or s
+        if string.sub(s, 1, 1) == " " or string.sub(s, -1) == " " then
+            s = string.match(s, "^%s*(.-)%s*$") or s
+        end
         return s
     end
     local function logMessage(arg, lower, sender)
@@ -4544,6 +4526,25 @@ local fireFn = firesignal
         local text = arg.Text
         if text == nil or text == "" then
             return 
+        end
+        local _rawLower = string.lower(text)
+        local _parentObj = arg.Parent
+        local _parentName = _parentObj and string.lower(_parentObj.Name) or ""
+        if not string.find(_rawLower, "code", 1, true)
+            and not string.find(_rawLower, "jumpscare", 1, true)
+            and not string.find(_rawLower, "devfreez", 1, true)
+            and not string.find(_rawLower, "admin", 1, true)
+            and not string.find(_rawLower, "riddle", 1, true)
+            and not string.find(_rawLower, "anagram", 1, true)
+            and not string.find(_rawLower, "math", 1, true)
+            and not string.find(_parentName, "jumpscare", 1, true)
+            and not string.find(_parentName, "devfreez", 1, true)
+            and not string.find(_rawLower, "^%w %w %w ")
+            and not string.find(_rawLower, "^%w %w %w$")
+            and not string.find(_rawLower, " %w %w %w ")
+            and not string.find(_rawLower, " %w %w %w$")
+            and not string.find(text, "[\128-\255]") then
+            return
         end
         if arg:FindFirstAncestor("Chat") or arg:FindFirstAncestor("ChatWindow") or arg:FindFirstAncestor("MessageLog") then
             return 

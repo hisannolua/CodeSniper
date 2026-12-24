@@ -796,13 +796,16 @@ def main():
 '        return off\n'
 '    end\n'
 '    local function _foldUnicode(str)\n'
+'        if not string.find(str, "[\\128-\\255]") and not string.find(str, "\\t", 1, true) then\n'
+'            return str\n'
+'        end\n'
 '        local out = {}\n'
 '        local i = 1\n'
 '        local n = #str\n'
 '        while i <= n do\n'
 '            local b = string.byte(str, i)\n'
 '            if b < 128 then\n'
-'                out[#out + 1] = string.char(b)\n'
+'                out[#out + 1] = string.char(b == 9 and 32 or b)\n'
 '                i = i + 1\n'
 '            else\n'
 '            local cp, len\n'
@@ -844,6 +847,8 @@ def main():
 '                mapped = string.char(65 + cp - 127280)\n'
 '            elseif cp >= 127312 and cp <= 127337 then\n'
 '                mapped = string.char(65 + cp - 127312)\n'
+'            elseif cp == 8203 or cp == 8204 or cp == 8205 or cp == 8288 or cp == 65279 then\n'
+'                mapped = ""\n'
 '            else\n'
 '                mapped = _conf[cp]\n'
 '                if not mapped then\n'
@@ -903,33 +908,7 @@ def main():
         "    local function normalizeAnnounceText(text)\n"
         "        local s = tostring(text or \"\")\n"
 '        s = _foldUnicode(s)\n'
-        "        s = string.gsub(s, \"\\226\\128[\\139\\140\\141]\", \"\")\n"
-        "        s = string.gsub(s, \"\\226\\129\\160\", \"\")\n"
-        "        s = string.gsub(s, \"\\239\\187\\191\", \"\")\n"
-        "        s = string.gsub(s, \"\\208\\144\", \"A\")\n"
-        "        s = string.gsub(s, \"\\208\\146\", \"B\")\n"
-        "        s = string.gsub(s, \"\\208\\149\", \"E\")\n"
-        "        s = string.gsub(s, \"\\208\\154\", \"K\")\n"
-        "        s = string.gsub(s, \"\\208\\156\", \"M\")\n"
-        "        s = string.gsub(s, \"\\208\\157\", \"H\")\n"
-        "        s = string.gsub(s, \"\\208\\158\", \"O\")\n"
-        "        s = string.gsub(s, \"\\208\\160\", \"P\")\n"
-        "        s = string.gsub(s, \"\\208\\161\", \"C\")\n"
-        "        s = string.gsub(s, \"\\208\\162\", \"T\")\n"
-        "        s = string.gsub(s, \"\\208\\165\", \"X\")\n"
-        "        s = string.gsub(s, \"\\208\\176\", \"a\")\n"
-        "        s = string.gsub(s, \"\\208\\178\", \"b\")\n"
-        "        s = string.gsub(s, \"\\208\\181\", \"e\")\n"
-        "        s = string.gsub(s, \"\\208\\186\", \"k\")\n"
-        "        s = string.gsub(s, \"\\208\\188\", \"m\")\n"
-        "        s = string.gsub(s, \"\\208\\189\", \"h\")\n"
-        "        s = string.gsub(s, \"\\208\\190\", \"o\")\n"
-        "        s = string.gsub(s, \"\\209\\128\", \"p\")\n"
-        "        s = string.gsub(s, \"\\209\\129\", \"c\")\n"
-        "        s = string.gsub(s, \"\\209\\130\", \"t\")\n"
-        "        s = string.gsub(s, \"\\209\\131\", \"y\")\n"
-        "        s = string.gsub(s, \"\\209\\133\", \"x\")\n"
-        "        s = string.gsub(s, \"\\t\", \" \")\n"
+'        if string.find(s, "%w %w") then\n'
         "        local _parts = {}\n"
         "        local _start = 1\n"
         "        while true do\n"
@@ -975,8 +954,11 @@ def main():
         "            end\n"
         "            s = table.concat(_words, \" \")\n"
         "        end\n"
+'        end\n'
 '        s = string.gsub(s, "%s+([:;,.!?])", "%1")\n'
-'        s = string.match(s, "^%s*(.-)%s*$") or s\n'
+'        if string.sub(s, 1, 1) == " " or string.sub(s, -1) == " " then\n'
+'            s = string.match(s, "^%s*(.-)%s*$") or s\n'
+'        end\n'
         "        return s\n"
         "    end\n"
         "    local function logMessage(arg, lower)\n",
@@ -1009,6 +991,10 @@ def main():
         '                        local source = "SYSTEM"\n                        pcall(function()\n                            if arg.TextSource then\n                                source = "PLAYER"\n                            end\n                        end)\n                        logMessage(flag, source)\n',
         '                        local source = "SYSTEM"\n                        local senderId = nil\n                        pcall(function()\n                            if arg.TextSource then\n                                senderId = arg.TextSource.UserId\n                                if _isAdminSender(senderId) == true then\n                                    source = "ADMIN"\n                                elseif senderId ~= nil then\n                                    source = "PLAYER"\n                                end\n                            end\n                        end)\n                        if senderId ~= nil and _isAdminSender(senderId) == false then\n                            return\n                        end\n                        logMessage(flag, source, senderId)\n',
         label="admin-filter-textchat")
+    seg_d = rep(seg_d,
+        '        local text = arg.Text\n        if text == nil or text == "" then\n            return \n        end\n',
+        '        local text = arg.Text\n        if text == nil or text == "" then\n            return \n        end\n        local _rawLower = string.lower(text)\n        local _parentObj = arg.Parent\n        local _parentName = _parentObj and string.lower(_parentObj.Name) or ""\n        if not string.find(_rawLower, "code", 1, true)\n            and not string.find(_rawLower, "jumpscare", 1, true)\n            and not string.find(_rawLower, "devfreez", 1, true)\n            and not string.find(_rawLower, "admin", 1, true)\n            and not string.find(_rawLower, "riddle", 1, true)\n            and not string.find(_rawLower, "anagram", 1, true)\n            and not string.find(_rawLower, "math", 1, true)\n            and not string.find(_parentName, "jumpscare", 1, true)\n            and not string.find(_parentName, "devfreez", 1, true)\n            and not string.find(_rawLower, "^%w %w %w ")\n            and not string.find(_rawLower, "^%w %w %w$")\n            and not string.find(_rawLower, " %w %w %w ")\n            and not string.find(_rawLower, " %w %w %w$")\n            and not string.find(text, "[\\128-\\255]") then\n            return\n        end\n',
+        label="watchlabel-prefilter")
     seg_d = rep(seg_d,
         "or string.match(nextChar, \"%d\") then\n",
         "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",
