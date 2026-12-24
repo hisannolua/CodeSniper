@@ -4163,7 +4163,7 @@ local fireFn = firesignal
         if #seenCodes.pending > 0 and seenCodes.awaiting then
             local token = _pushSubmitToken
             local snapshot = table.concat(seenCodes.pending, " ")
-            task.delay(1.5, function()
+            task.delay(3.5, function()
                 if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
                     seenCodes.pending = {}
                     seenCodes.awaiting = false
@@ -4201,6 +4201,52 @@ local fireFn = firesignal
         s = string.gsub(s, "\209\130", "t")
         s = string.gsub(s, "\209\131", "y")
         s = string.gsub(s, "\209\133", "x")
+        s = string.gsub(s, "\t", " ")
+        local _parts = {}
+        local _start = 1
+        while true do
+            local _i = string.find(s, " ", _start, true)
+            if not _i then
+                _parts[#_parts + 1] = string.sub(s, _start)
+                break
+            end
+            _parts[#_parts + 1] = string.sub(s, _start, _i - 1)
+            _start = _i + 1
+        end
+        local _nonempty = 0
+        local _singles = 0
+        for _, _tok in ipairs(_parts) do
+            if _tok ~= "" then
+                _nonempty = _nonempty + 1
+                if #_tok == 1 then
+                    _singles = _singles + 1
+                end
+            end
+        end
+        if (_nonempty >= 2 and _singles == _nonempty) or (string.find(s, "  ", 1, true) ~= nil and _singles >= 3) then
+            local _words = {}
+            local _cur = ""
+            for _, _tok in ipairs(_parts) do
+                if _tok == "" then
+                    if _cur ~= "" then
+                        _words[#_words + 1] = _cur
+                        _cur = ""
+                    end
+                elseif #_tok == 1 then
+                    _cur = _cur .. _tok
+                else
+                    if _cur ~= "" then
+                        _words[#_words + 1] = _cur
+                        _cur = ""
+                    end
+                    _words[#_words + 1] = _tok
+                end
+            end
+            if _cur ~= "" then
+                _words[#_words + 1] = _cur
+            end
+            s = table.concat(_words, " ")
+        end
         return s
     end
     local function logMessage(arg, lower)
