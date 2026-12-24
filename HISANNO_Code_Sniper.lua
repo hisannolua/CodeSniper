@@ -4156,6 +4156,9 @@ local fireFn = firesignal
             return 
         end
         local lowered = string.lower(result)
+        if string.find(lowered, "rolled", 1, true) and (string.find(lowered, "brainrot", 1, true) or string.find(lowered, "1 in", 1, true) or string.find(lowered, "rolled a ", 1, true) or string.find(lowered, "rolled an ", 1, true)) then
+            return
+        end
         if seenCodes.sniperStatus == "SUBMITTING" and (
             string.find(lowered, "success", 1, true)
             or string.find(lowered, "redeemed", 1, true)
@@ -4483,6 +4486,10 @@ local fireFn = firesignal
             or string.find(lower, "puzzle", 1, true) ~= nil
     end
     local function handleExternalAnnouncement(text, source)
+        local rollLowered = string.lower(tostring(text or ""))
+        if string.find(rollLowered, "rolled", 1, true) and (string.find(rollLowered, "brainrot", 1, true) or string.find(rollLowered, "1 in", 1, true)) then
+            return
+        end
         if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)
             and not (seenCodes.awaiting and seenCodes.awaitingAnswer) then
             _riddleSeq = _riddleSeq + 1
@@ -4570,71 +4577,17 @@ local fireFn = firesignal
         return str
     end
     local function hookNet()
-        -- PAUSED by user request (until the live dump arrives): do NOT hook
-        -- RE_Announcement / RE_ServerNotify / RE_NotificationService/Notify.
-        -- Those remotes also carry noisy roll announcements
-        -- ("player rolled (brainrot) ...") which must not leak into the
-        -- console or into code-step collection. Re-enable together with
-        -- the real payload format once the dump pins it down.
-        if netHooked then
-            return
+        if netHooked or not connFn then
+            return 
         end
         netHooked = true
-        logLine("Announcement hook PAUSED (waiting for dump) - roll announcements ignored", Color3.fromRGB(255, 200, 100))
-        local announceHookPaused = true
-        if announceHookPaused then
-            return
-        end
         task.spawn(function()
             pcall(function()
-                local function onNotify(...)
-                    local tbl = table.pack(...)
-                    for val = 1, tbl.n do
-                        local text = tbl[val]
-                        local str = ""
-                        local source = "SYSTEM"
-                        if typeof(text) == "string" then
-                            str = text
-                        elseif typeof(text) == "table" then
-                            str = text.Text or text.Message or text.Content or text.text or ""
-                            source = text.Sender or text.SenderName or text.Name or "SYSTEM"
-                        end
-                        if typeof(str) == "string" and str ~= "" then
-                            local find = string.lower(str)
-                            if string.find(find, "you got", 1, true) or string.find(find, "success", 1, true) or string.find(find, "redeemed", 1, true) then
-                                toastSuccess(str)
-                            else
-                                handleExternalAnnouncement(str, source)
-                            end
-                        end
-                    end
-                end
-                local candidates = {}
-                local function addCandidate(remote, preferred)
-                    if not remote then
-                        return
-                    end
-                    for _, existing in ipairs(candidates) do
-                        if existing == remote then
-                            return
-                        end
-                    end
-                    candidates[#candidates + 1] = remote
-                    if preferred and not hookedNotifyRemote then
-                        hookedNotifyRemote = remote
-                    end
-                end
-                local function controllerLooksAnnounce(fn)
-                    local lower = string.lower(getFuncName(fn))
-                    return string.find(lower, "notificationcontroller", 1, true)
-                        or string.find(lower, "announcementcontroller", 1, true)
-                        or string.find(lower, "globalplayerannounce", 1, true)
-                end
-                local netFolder = nil
+                local flag = nil
                 for _attempt = 1, 20 do
-                    local packages = ReplicatedStorage:FindFirstChild("Packages")
-                    netFolder = packages and packages:FindFirstChild("Net")
-                    if netFolder then
+                    local result = HSN.ReplicatedStorage:FindFirstChild("Packages")
+                    flag = result and result:FindFirstChild("Net")
+                    if flag then
                         break
                     end
                     if not seenCodes.enabled then
@@ -4642,17 +4595,10 @@ local fireFn = firesignal
                     end
                     task.wait(0.5)
                 end
-                if not netFolder then
+                if not flag then
                     return
                 end
-                addCandidate(netFolder:FindFirstChild("RE_Announcement"), true)
-                addCandidate(netFolder:FindFirstChild("RE_ServerNotify"), false)
-                addCandidate(netFolder:FindFirstChild("RE_NotificationService/Notify"), false)
-                local notifService = netFolder:FindFirstChild("RE_NotificationService")
-                if notifService then
-                    addCandidate(notifService:FindFirstChild("Notify"), false)
-                end
-                local descendants = netFolder:GetDescendants()
+                local descendants = flag:GetDescendants()
                 for key, val in ipairs(descendants) do
                     if key % 100 == 0 then
                         task.wait()
@@ -4661,40 +4607,45 @@ local fireFn = firesignal
                         return
                     end
                     if val:IsA("RemoteEvent") then
-                        local isCandidate = false
-                        if connFn then
-                            local ok, err = pcall(function()
-                                return connFn(val.OnClientEvent)
-                            end)
-                            if ok and err then
-                                for _, entry in ipairs(err) do
-                                    if controllerLooksAnnounce(entry.Function) then
-                                        isCandidate = true
-                                        break
-                                    end
+                        local ok, err = pcall(function()
+                            return connFn(val.OnClientEvent)
+                        end)
+                        if ok and err then
+                            for key, entry in ipairs(err) do
+                                local result = getFuncName(entry.Function)
+                                if string.find(string.lower(result), "notificationcontroller", 1, true) then
+                                    logLine("Hooked NotificationController!", Color3.fromRGB(100, 255, 150))
+                                    hookedNotifyRemote = val
+                                    pcall(function()
+                                        val.OnClientEvent:Connect(function(...)
+                                            local tbl = table.pack(...)
+                                            for val = 1, tbl.n do
+                                                local text = tbl[val]
+                                                local str = ""
+                                                local source = "SYSTEM"
+                                                if typeof(text) == "string" then
+                                                    str = text
+                                                elseif typeof(text) == "table" then
+                                                    str = text.Text or text.Message or text.Content or text.text or ""
+                                                    source = text.Sender or text.SenderName or text.Name or "SYSTEM"
+                                                end
+                                                if typeof(str) == "string" and str ~= "" then
+                                                    local find = string.lower(str)
+                                                    if string.find(find, "you got", 1, true) or string.find(find, "success", 1, true) or string.find(find, "redeemed", 1, true) then
+                                                        toastSuccess(str)
+                                                    else
+                                                        handleExternalAnnouncement(str, source)
+                                                    end
+                                                end
+                                            end
+                                        end)
+                                    end)
+                                    return 
                                 end
                             end
                         end
-                        if not isCandidate then
-                            local n = string.lower(val.Name)
-                            if string.find(n, "announcement", 1, true) or string.find(n, "servernotify", 1, true) or string.find(n, "notification", 1, true) then
-                                isCandidate = true
-                            end
-                        end
-                        if isCandidate then
-                            addCandidate(val, val.Name == "RE_Announcement")
-                        end
                     end
                 end
-                if #candidates == 0 then
-                    return
-                end
-                for _, remote in ipairs(candidates) do
-                    pcall(function()
-                        -- remote.OnClientEvent:Connect(onNotify) -- disabled while paused
-                    end)
-                end
-                logLine("Hooked announcement remotes: " .. tostring(#candidates), Color3.fromRGB(100, 255, 150))
             end)
         end)
     end
@@ -4723,8 +4674,16 @@ local fireFn = firesignal
                                 local i, info = pcall(getinfo, fn)
                                 if i and tostring(info.short_src or info.source or ""):find("NotificationController", 1, true) then
                                     hookedNotifyRemote = d
-                                    -- PAUSED (user request): no listener Connect on
-                                    -- announcement remotes until the dump arrives.
+                                    pcall(function()
+                                        d.OnClientEvent:Connect(function(text)
+                                            if not seenCodes.enabled then
+                                                return
+                                            end
+                                            if typeof(text) == "string" and text ~= "" then
+                                                handleExternalAnnouncement(text, "SYSTEM")
+                                            end
+                                        end)
+                                    end)
                                     return d
                                 end
                             end
@@ -4738,10 +4697,16 @@ local fireFn = firesignal
             return string.find(n, "notif", 1, true) or string.find(n, "announc", 1, true) or string.find(n, "broadcast", 1, true)
         end
         local function connectTestListener(d)
-            -- PAUSED (user request): intentionally no listener Connect here.
-            -- The removed listener fed handleExternalAnnouncement; re-add it
-            -- together with the real payload format after the dump arrives.
-            -- Fake test announcements still FIRE; the sniper just does not listen.
+            pcall(function()
+                d.OnClientEvent:Connect(function(text)
+                    if not seenCodes.enabled then
+                        return
+                    end
+                    if typeof(text) == "string" and text ~= "" then
+                        handleExternalAnnouncement(text, "SYSTEM")
+                    end
+                end)
+            end)
         end
         if net then
             for _, exactName in ipairs({"RE_Announcement", "RE_ServerNotify", "RE_NotificationService/Notify"}) do
