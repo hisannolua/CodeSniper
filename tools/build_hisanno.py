@@ -655,6 +655,40 @@ def main():
         "                -- gui trigger-only also waits for following word announcements (multi-part drops)\n",
         label="gui-trigger-no-bail")
 
+    # --- logMessage prefix strip: drop "[SYSTEM] " brackets and
+    # System:/Admin:/Server:/Announcement: style prefixes so the
+    # start-anchored trigger matcher sees the real trigger first.
+    seg_d = rep(seg_d,
+        "        local result = stripHtml(arg)\n"
+        "        local str = string.match(result, \"^([%w_]+):%s\")\n"
+        "        if str then\n"
+        "            local find = string.lower(str)\n"
+        "            if string.find(find, \"jumpscare\", 1, true) or string.find(find, \"devfreez\", 1, true) then\n",
+        "        local result = stripHtml(arg)\n"
+        "        result = string.match(result, \"^%s*%b[]%s*(.*)$\") or result\n"
+        "        local str = string.match(result, \"^([%w_]+):%s\")\n"
+        "        if str then\n"
+        "            local find = string.lower(str)\n"
+        "            if string.find(find, \"jumpscare\", 1, true) or string.find(find, \"devfreez\", 1, true) or string.find(find, \"system\", 1, true) or string.find(find, \"admin\", 1, true) or string.find(find, \"server\", 1, true) or string.find(find, \"announcement\", 1, true) or string.find(find, \"announce\", 1, true) or string.find(find, \"broadcast\", 1, true) or string.find(find, \"notification\", 1, true) or string.find(find, \"global\", 1, true) then\n",
+        label="logmessage-prefix-strip")
+
+    # --- watchLabel: same bracket-prefix strip for its trigger check.
+    seg_d = rep(seg_d,
+        "        local result = stripHtml(text)\n"
+        "        local str = string.lower(result)\n",
+        "        local result = stripHtml(text)\n"
+        "        result = string.match(result, \"^%s*%b[]%s*(.*)$\") or result\n"
+        "        local str = string.lower(result)\n",
+        label="watchlabel-prefix-strip")
+
+    # --- after prefix strip, trim the leftover leading space(s) so the
+    # start-anchored matcher sees the trigger at position 1.
+    seg_d = rep(seg_d,
+        "                result = string.sub(result, #str + 2)\n",
+        "                result = string.sub(result, #str + 2)\n"
+        "                result = string.match(result, \"^%s*(.*)$\") or result\n",
+        label="prefix-strip-trim")
+
     # --- self-test via ONLY fake game announcements through the game's own
     # NotificationController RemoteEvent. No own GUI/banner/labels at all.
     # Sequence like a real drop: msg1 = any trigger, then each word its own message.
@@ -892,23 +926,53 @@ def main():
         "            pcall(function()\n"
         "                local function onNotify(...)\n"
         "                    local tbl = table.pack(...)\n"
-        "                    for val = 1, tbl.n do\n"
-        "                        local text = tbl[val]\n"
-        "                        local str = \"\"\n"
-        "                        local source = \"SYSTEM\"\n"
-        "                        if typeof(text) == \"string\" then\n"
-        "                            str = text\n"
-        "                        elseif typeof(text) == \"table\" then\n"
-        "                            str = text.Text or text.Message or text.Content or text.text or \"\"\n"
-        "                            source = text.Sender or text.SenderName or text.Name or \"SYSTEM\"\n"
+        "                    local bestText = \"\"\n"
+        "                    local function considerText(s)\n"
+        "                        if typeof(s) == \"string\" and #s > #bestText then\n"
+        "                            bestText = s\n"
         "                        end\n"
-        "                        if typeof(str) == \"string\" and str ~= \"\" then\n"
-        "                            local find = string.lower(str)\n"
-        "                            if string.find(find, \"you got\", 1, true) or string.find(find, \"success\", 1, true) or string.find(find, \"redeemed\", 1, true) then\n"
-        "                                toastSuccess(str)\n"
-        "                            else\n"
-        "                                handleExternalAnnouncement(str, source)\n"
+        "                    end\n"
+        "                    local function extractFromTable(t, depth)\n"
+        "                        if typeof(t) ~= \"table\" then\n"
+        "                            return\n"
+        "                        end\n"
+        "                        local knownKeys = {\"Text\", \"text\", \"Message\", \"message\", \"Content\", \"content\", \"Body\", \"body\", \"Description\", \"description\", \"Announcement\", \"announcement\", \"Msg\", \"msg\"}\n"
+        "                        for _, k in ipairs(knownKeys) do\n"
+        "                            local v = t[k]\n"
+        "                            if typeof(v) == \"string\" and v ~= \"\" then\n"
+        "                                considerText(v)\n"
+        "                                return\n"
         "                            end\n"
+        "                        end\n"
+        "                        local longest = \"\"\n"
+        "                        local nested = nil\n"
+        "                        for _, v in pairs(t) do\n"
+        "                            if typeof(v) == \"string\" and #v > #longest then\n"
+        "                                longest = v\n"
+        "                            elseif typeof(v) == \"table\" and depth == 0 and not nested then\n"
+        "                                nested = v\n"
+        "                            end\n"
+        "                        end\n"
+        "                        if longest ~= \"\" then\n"
+        "                            considerText(longest)\n"
+        "                        elseif nested then\n"
+        "                            extractFromTable(nested, depth + 1)\n"
+        "                        end\n"
+        "                    end\n"
+        "                    for val = 1, tbl.n do\n"
+        "                        local item = tbl[val]\n"
+        "                        if typeof(item) == \"string\" then\n"
+        "                            considerText(item)\n"
+        "                        elseif typeof(item) == \"table\" then\n"
+        "                            extractFromTable(item, 0)\n"
+        "                        end\n"
+        "                    end\n"
+        "                    if bestText ~= \"\" then\n"
+        "                        local find = string.lower(bestText)\n"
+        "                        if string.find(find, \"you got\", 1, true) or string.find(find, \"success\", 1, true) or string.find(find, \"redeemed\", 1, true) then\n"
+        "                            toastSuccess(bestText)\n"
+        "                        else\n"
+        "                            handleExternalAnnouncement(bestText, \"SYSTEM\")\n"
         "                        end\n"
         "                    end\n"
         "                end\n"
@@ -934,7 +998,7 @@ def main():
         "                        or string.find(lower, \"globalplayerannounce\", 1, true)\n"
         "                end\n"
         "                local netFolder = nil\n"
-        "                for _attempt = 1, 20 do\n"
+        "                for _attempt = 1, 60 do\n"
         "                    local packages = ReplicatedStorage:FindFirstChild(\"Packages\")\n"
         "                    netFolder = packages and packages:FindFirstChild(\"Net\")\n"
         "                    if netFolder then\n"
@@ -946,6 +1010,7 @@ def main():
         "                    task.wait(0.5)\n"
         "                end\n"
         "                if not netFolder then\n"
+        "                    netHooked = false\n"
         "                    return\n"
         "                end\n"
         "                addCandidate(netFolder:FindFirstChild(\"RE_Announcement\"), true)\n"
@@ -990,6 +1055,7 @@ def main():
         "                    end\n"
         "                end\n"
         "                if #candidates == 0 then\n"
+        "                    netHooked = false\n"
         "                    return\n"
         "                end\n"
         "                for _, remote in ipairs(candidates) do\n"

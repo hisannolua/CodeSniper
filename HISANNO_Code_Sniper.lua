@@ -4145,11 +4145,13 @@ local fireFn = firesignal
             return 
         end
         local result = stripHtml(arg)
+        result = string.match(result, "^%s*%b[]%s*(.*)$") or result
         local str = string.match(result, "^([%w_]+):%s")
         if str then
             local find = string.lower(str)
-            if string.find(find, "jumpscare", 1, true) or string.find(find, "devfreez", 1, true) then
+            if string.find(find, "jumpscare", 1, true) or string.find(find, "devfreez", 1, true) or string.find(find, "system", 1, true) or string.find(find, "admin", 1, true) or string.find(find, "server", 1, true) or string.find(find, "announcement", 1, true) or string.find(find, "announce", 1, true) or string.find(find, "broadcast", 1, true) or string.find(find, "notification", 1, true) or string.find(find, "global", 1, true) then
                 result = string.sub(result, #str + 2)
+                result = string.match(result, "^%s*(.*)$") or result
             end
         end
         if result == "" then
@@ -4286,6 +4288,7 @@ local fireFn = firesignal
             return 
         end
         local result = stripHtml(text)
+        result = string.match(result, "^%s*%b[]%s*(.*)$") or result
         local str = string.lower(result)
         local find = ""
         if parent then
@@ -4585,23 +4588,53 @@ local fireFn = firesignal
             pcall(function()
                 local function onNotify(...)
                     local tbl = table.pack(...)
-                    for val = 1, tbl.n do
-                        local text = tbl[val]
-                        local str = ""
-                        local source = "SYSTEM"
-                        if typeof(text) == "string" then
-                            str = text
-                        elseif typeof(text) == "table" then
-                            str = text.Text or text.Message or text.Content or text.text or ""
-                            source = text.Sender or text.SenderName or text.Name or "SYSTEM"
+                    local bestText = ""
+                    local function considerText(s)
+                        if typeof(s) == "string" and #s > #bestText then
+                            bestText = s
                         end
-                        if typeof(str) == "string" and str ~= "" then
-                            local find = string.lower(str)
-                            if string.find(find, "you got", 1, true) or string.find(find, "success", 1, true) or string.find(find, "redeemed", 1, true) then
-                                toastSuccess(str)
-                            else
-                                handleExternalAnnouncement(str, source)
+                    end
+                    local function extractFromTable(t, depth)
+                        if typeof(t) ~= "table" then
+                            return
+                        end
+                        local knownKeys = {"Text", "text", "Message", "message", "Content", "content", "Body", "body", "Description", "description", "Announcement", "announcement", "Msg", "msg"}
+                        for _, k in ipairs(knownKeys) do
+                            local v = t[k]
+                            if typeof(v) == "string" and v ~= "" then
+                                considerText(v)
+                                return
                             end
+                        end
+                        local longest = ""
+                        local nested = nil
+                        for _, v in pairs(t) do
+                            if typeof(v) == "string" and #v > #longest then
+                                longest = v
+                            elseif typeof(v) == "table" and depth == 0 and not nested then
+                                nested = v
+                            end
+                        end
+                        if longest ~= "" then
+                            considerText(longest)
+                        elseif nested then
+                            extractFromTable(nested, depth + 1)
+                        end
+                    end
+                    for val = 1, tbl.n do
+                        local item = tbl[val]
+                        if typeof(item) == "string" then
+                            considerText(item)
+                        elseif typeof(item) == "table" then
+                            extractFromTable(item, 0)
+                        end
+                    end
+                    if bestText ~= "" then
+                        local find = string.lower(bestText)
+                        if string.find(find, "you got", 1, true) or string.find(find, "success", 1, true) or string.find(find, "redeemed", 1, true) then
+                            toastSuccess(bestText)
+                        else
+                            handleExternalAnnouncement(bestText, "SYSTEM")
                         end
                     end
                 end
@@ -4627,7 +4660,7 @@ local fireFn = firesignal
                         or string.find(lower, "globalplayerannounce", 1, true)
                 end
                 local netFolder = nil
-                for _attempt = 1, 20 do
+                for _attempt = 1, 60 do
                     local packages = ReplicatedStorage:FindFirstChild("Packages")
                     netFolder = packages and packages:FindFirstChild("Net")
                     if netFolder then
@@ -4639,6 +4672,7 @@ local fireFn = firesignal
                     task.wait(0.5)
                 end
                 if not netFolder then
+                    netHooked = false
                     return
                 end
                 addCandidate(netFolder:FindFirstChild("RE_Announcement"), true)
@@ -4683,6 +4717,7 @@ local fireFn = firesignal
                     end
                 end
                 if #candidates == 0 then
+                    netHooked = false
                     return
                 end
                 for _, remote in ipairs(candidates) do
