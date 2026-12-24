@@ -641,6 +641,7 @@ local function toggleAutoWrite()
     autoWriteEnabled = not autoWriteEnabled
     _enabled = autoWriteEnabled
     if not autoWriteEnabled and clearHisannoCapture then clearHisannoCapture() end
+    if autoWriteEnabled then _autoAccept = true; savedConfig.autoSubmit = true end
     savedConfig.codeSniper = autoWriteEnabled
     saveConfig()
     if setCodes then setCodes(autoWriteEnabled) end
@@ -5078,6 +5079,7 @@ local fireFn = firesignal
 end
 -- HISANNO CORE INIT / SHUTDOWN --
 if _enabled and setCodes then
+    _autoAccept = true; savedConfig.autoSubmit = true
     setCodes(true)
     setStatus("Ready", COLORS.Green)
 end

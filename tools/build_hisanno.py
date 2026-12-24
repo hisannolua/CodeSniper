@@ -229,6 +229,7 @@ def main():
 
     seg_gui = rep(seg_gui,
         "    savedConfig.codeSniper = autoWriteEnabled\n    saveConfig()\n",
+        "    if autoWriteEnabled then _autoAccept = true; savedConfig.autoSubmit = true end\n"
         "    savedConfig.codeSniper = autoWriteEnabled\n    saveConfig()\n"
         "    if setCodes then setCodes(autoWriteEnabled) end\n",
         label="toggle->setCodes")
@@ -1318,6 +1319,7 @@ def main():
     seg_e = (
         "-- HISANNO CORE INIT / SHUTDOWN --\n"
         "if _enabled and setCodes then\n"
+        "    _autoAccept = true; savedConfig.autoSubmit = true\n"
         "    setCodes(true)\n"
         '    setStatus("Ready", COLORS.Green)\n'
         "end\n"
