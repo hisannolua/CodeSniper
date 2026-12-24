@@ -590,12 +590,14 @@ BrandMark.ClipsDescendants = true
 BrandMark.Parent = Header
 addCorner(BrandMark, 15)
 
-local BrandImage = Instance.new("ImageLabel")
+local BrandImage = Instance.new("TextLabel")
 BrandImage.Name = "Logo"
 BrandImage.Size = UDim2.fromScale(1, 1)
 BrandImage.BackgroundTransparency = 1
-BrandImage.Image = "rbxassetid://71891923282375"
-BrandImage.ScaleType = Enum.ScaleType.Fit
+BrandImage.Text = "H"
+BrandImage.Font = Enum.Font.GothamBlack
+BrandImage.TextSize = 20
+BrandImage.TextColor3 = COLORS.Accent
 BrandImage.Parent = BrandMark
 addCorner(BrandImage, 15)
 
@@ -1021,6 +1023,11 @@ local function logLine(msg, col)
     local line = '<font color="' .. col3ToRich(col) .. '">' .. tostring(msg) .. "</font>"
     if ConsoleOutput.Text == "" then ConsoleOutput.Text = line
     else ConsoleOutput.Text = ConsoleOutput.Text .. "\n\n" .. line end
+    local _ctext = ConsoleOutput.Text
+    if #_ctext > 20000 then
+        local _ccut = string.find(_ctext, "<font", #_ctext - 8000, true) or (#_ctext - 8000)
+        ConsoleOutput.Text = string.sub(_ctext, _ccut)
+    end
     scrollConsoleToBottom()
 end
 local function resetPasteCounter()
@@ -4156,138 +4163,164 @@ local fireFn = firesignal
             end)
         end
     end
-    local function normalizeAnnounceText(text)
-        local s = tostring(text or "")
-        local _conf = {
-            [0x410] = "A", [0x412] = "B", [0x415] = "E", [0x41A] = "K", [0x41C] = "M",
-            [0x41D] = "H", [0x41E] = "O", [0x420] = "P", [0x421] = "C", [0x422] = "T", [0x425] = "X",
-            [0x430] = "a", [0x432] = "b", [0x435] = "e", [0x43A] = "k", [0x43C] = "m",
-            [0x43D] = "h", [0x43E] = "o", [0x440] = "p", [0x441] = "c", [0x442] = "t",
-            [0x443] = "y", [0x445] = "x",
-            [0x405] = "S", [0x455] = "s", [0x406] = "I", [0x456] = "i",
-            [0x408] = "J", [0x458] = "j", [0x4BA] = "H", [0x4BB] = "h",
-            [0x4AE] = "Y", [0x4AF] = "y", [0x500] = "D", [0x501] = "d",
-            [0x391] = "A", [0x392] = "B", [0x396] = "Z", [0x395] = "E", [0x397] = "H",
-            [0x399] = "I", [0x39A] = "K", [0x39C] = "M", [0x39D] = "N", [0x39F] = "O",
-            [0x3A1] = "P", [0x3A4] = "T", [0x3A5] = "U", [0x3A7] = "X",
-            [0x3B1] = "a", [0x3B5] = "e", [0x3B9] = "i", [0x3BA] = "k", [0x3BD] = "v",
-            [0x3BF] = "o", [0x3C1] = "p", [0x3C4] = "t", [0x3C5] = "u", [0x3C7] = "x", [0x3BC] = "u",
-            [0x1D00] = "A", [0x1D01] = "B", [0x1D04] = "C", [0x1D05] = "D", [0x1D07] = "E",
-            [0x1D0A] = "J", [0x1D0B] = "K", [0x1D0D] = "M", [0x1D0F] = "O", [0x1D18] = "P",
-            [0x1D1B] = "T", [0x1D1C] = "U", [0x1D20] = "V", [0x1D21] = "W", [0x1D22] = "Z",
-            [0x26A] = "I", [0x29F] = "L", [0x274] = "N", [0x280] = "R", [0x28C] = "H", [0x28F] = "Y",
-            [0xA730] = "F", [0xA731] = "S",
-            [0x1D2C] = "A", [0x1D2E] = "B", [0x1D30] = "D", [0x1D31] = "E", [0x1D33] = "G",
-            [0x1D34] = "H", [0x1D35] = "I", [0x1D36] = "J", [0x1D37] = "K", [0x1D38] = "L",
-            [0x1D39] = "M", [0x1D3A] = "N", [0x1D3C] = "O", [0x1D3E] = "P", [0x1D3F] = "R",
-            [0x1D40] = "T", [0x1D41] = "U", [0x1D42] = "W", [0x2C7D] = "V", [0x2E3] = "X", [0x2B8] = "Y",
-            [0x17F] = "s", [0x210E] = "h",
-            [0x2102] = "C", [0x210D] = "H", [0x2115] = "N", [0x2119] = "P", [0x211D] = "R", [0x2124] = "Z",
-            [0x212C] = "B", [0x2130] = "E", [0x2131] = "F", [0x210B] = "H", [0x2110] = "I",
-            [0x2112] = "L", [0x2133] = "M", [0x211B] = "R",
-            [0x212D] = "C", [0x210C] = "H", [0x2111] = "I", [0x211C] = "R", [0x2128] = "Z",
-            [0x212F] = "e", [0x210A] = "g", [0x2134] = "o",
-        }
-        local _styled = {
-            {0x1D400, {}, 52}, {0x1D468, {}, 52}, {0x1D4D0, {}, 52}, {0x1D58A, {}, 52},
-            {0x1D5A0, {}, 52}, {0x1D5D4, {}, 52}, {0x1D608, {}, 52}, {0x1D63C, {}, 52}, {0x1D670, {}, 52},
-            {0x1D434, {}, 26}, {0x1D44E, {7}, 26},
-            {0x1D538, {2, 7, 13, 15, 17, 25}, 26}, {0x1D552, {}, 26},
-            {0x1D504, {2, 7, 8, 17, 25}, 26}, {0x1D51E, {}, 26},
-            {0x1D49C, {1, 4, 5, 7, 8, 11, 12, 17}, 26}, {0x1D4B6, {4, 6, 14}, 26},
-        }
-        local _mathDigits = {0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6}
-        local function _rangeOff(cp, base, holes, count)
-            local off = cp - base
-            if off < 0 or off >= count then
+    local _conf = {
+        [0x410] = "A", [0x412] = "B", [0x415] = "E", [0x41A] = "K", [0x41C] = "M",
+        [0x41D] = "H", [0x41E] = "O", [0x420] = "P", [0x421] = "C", [0x422] = "T", [0x425] = "X",
+        [0x430] = "a", [0x432] = "b", [0x435] = "e", [0x43A] = "k", [0x43C] = "m",
+        [0x43D] = "h", [0x43E] = "o", [0x440] = "p", [0x441] = "c", [0x442] = "t",
+        [0x443] = "y", [0x445] = "x",
+        [0x405] = "S", [0x455] = "s", [0x406] = "I", [0x456] = "i",
+        [0x408] = "J", [0x458] = "j", [0x4BA] = "H", [0x4BB] = "h",
+        [0x4AE] = "Y", [0x4AF] = "y", [0x500] = "D", [0x501] = "d",
+        [0x391] = "A", [0x392] = "B", [0x396] = "Z", [0x395] = "E", [0x397] = "H",
+        [0x399] = "I", [0x39A] = "K", [0x39C] = "M", [0x39D] = "N", [0x39F] = "O",
+        [0x3A1] = "P", [0x3A4] = "T", [0x3A5] = "U", [0x3A7] = "X",
+        [0x3B1] = "a", [0x3B5] = "e", [0x3B9] = "i", [0x3BA] = "k", [0x3BD] = "v",
+        [0x3BF] = "o", [0x3C1] = "p", [0x3C4] = "t", [0x3C5] = "u", [0x3C7] = "x", [0x3BC] = "u",
+        [0x1D00] = "A", [0x1D01] = "B", [0x1D04] = "C", [0x1D05] = "D", [0x1D07] = "E",
+        [0x1D0A] = "J", [0x1D0B] = "K", [0x1D0D] = "M", [0x1D0F] = "O", [0x1D18] = "P",
+        [0x1D1B] = "T", [0x1D1C] = "U", [0x1D20] = "V", [0x1D21] = "W", [0x1D22] = "Z",
+        [0x26A] = "I", [0x29F] = "L", [0x274] = "N", [0x280] = "R", [0x28C] = "H", [0x28F] = "Y",
+        [0xA730] = "F", [0xA731] = "S",
+        [0x1D2C] = "A", [0x1D2E] = "B", [0x1D30] = "D", [0x1D31] = "E", [0x1D33] = "G",
+        [0x1D34] = "H", [0x1D35] = "I", [0x1D36] = "J", [0x1D37] = "K", [0x1D38] = "L",
+        [0x1D39] = "M", [0x1D3A] = "N", [0x1D3C] = "O", [0x1D3E] = "P", [0x1D3F] = "R",
+        [0x1D40] = "T", [0x1D41] = "U", [0x1D42] = "W", [0x2C7D] = "V", [0x2E3] = "X", [0x2B8] = "Y",
+        [0x17F] = "s", [0x210E] = "h",
+        [0x2102] = "C", [0x210D] = "H", [0x2115] = "N", [0x2119] = "P", [0x211D] = "R", [0x2124] = "Z",
+        [0x212C] = "B", [0x2130] = "E", [0x2131] = "F", [0x210B] = "H", [0x2110] = "I",
+        [0x2112] = "L", [0x2133] = "M", [0x211B] = "R",
+        [0x212D] = "C", [0x210C] = "H", [0x2111] = "I", [0x211C] = "R", [0x2128] = "Z",
+        [0x212F] = "e", [0x210A] = "g", [0x2134] = "o",
+    }
+    local _styled = {
+        {0x1D400, {}, 52}, {0x1D468, {}, 52}, {0x1D4D0, {}, 52}, {0x1D58A, {}, 52},
+        {0x1D5A0, {}, 52}, {0x1D5D4, {}, 52}, {0x1D608, {}, 52}, {0x1D63C, {}, 52}, {0x1D670, {}, 52},
+        {0x1D434, {}, 26}, {0x1D44E, {7}, 26},
+        {0x1D538, {2, 7, 13, 15, 17, 25}, 26}, {0x1D552, {}, 26},
+        {0x1D504, {2, 7, 8, 17, 25}, 26}, {0x1D51E, {}, 26},
+        {0x1D49C, {1, 4, 5, 7, 8, 11, 12, 17}, 26}, {0x1D4B6, {4, 6, 14}, 26},
+    }
+    local _mathDigits = {0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6}
+    local function _rangeOff(cp, base, holes, count)
+        local off = cp - base
+        if off < 0 or off >= count then
+            return nil
+        end
+        for _, h in ipairs(holes) do
+            if off == h then
                 return nil
             end
-            for _, h in ipairs(holes) do
-                if off == h then
-                    return nil
+        end
+        return off
+    end
+    local function _foldUnicode(str)
+        local out = {}
+        local i = 1
+        local n = #str
+        while i <= n do
+            local b = string.byte(str, i)
+            if b < 128 then
+                out[#out + 1] = string.char(b)
+                i = i + 1
+            else
+            local cp, len
+            if b < 128 then
+                cp, len = b, 1
+            elseif b >= 194 and b < 224 then
+                cp, len = b - 192, 2
+            elseif b >= 224 and b < 240 then
+                cp, len = b - 224, 3
+            elseif b >= 240 and b < 245 then
+                cp, len = b - 240, 4
+            else
+                cp, len = b, 1
+            end
+            if len > 1 then
+                for k = 1, len - 1 do
+                    local cb = string.byte(str, i + k)
+                    if cb then
+                        cp = cp * 64 + (cb - 128)
+                    end
                 end
             end
-            return off
-        end
-        local function _foldUnicode(str)
-            local out = {}
-            local i = 1
-            local n = #str
-            while i <= n do
-                local b = string.byte(str, i)
-                local cp, len
-                if b < 128 then
-                    cp, len = b, 1
-                elseif b >= 194 and b < 224 then
-                    cp, len = b - 192, 2
-                elseif b >= 224 and b < 240 then
-                    cp, len = b - 224, 3
-                elseif b >= 240 and b < 245 then
-                    cp, len = b - 240, 4
-                else
-                    cp, len = b, 1
-                end
-                if len > 1 then
-                    for k = 1, len - 1 do
-                        local cb = string.byte(str, i + k)
-                        if cb then
-                            cp = cp * 64 + (cb - 128)
-                        end
-                    end
-                end
-                local mapped = nil
-                if cp >= 65281 and cp <= 65374 then
-                    mapped = string.char(cp - 65248)
-                elseif cp == 12288 or cp == 160 or cp == 5760 or cp == 8239 or cp == 8287 or (cp >= 8192 and cp <= 8202) then
-                    mapped = " "
-                elseif cp >= 9312 and cp <= 9331 then
-                    mapped = tostring(cp - 9311)
-                elseif cp >= 9450 and cp <= 9475 then
-                    mapped = string.char(65 + cp - 9450)
-                elseif cp >= 9476 and cp <= 9501 then
-                    mapped = string.char(97 + cp - 9476)
-                elseif cp >= 9372 and cp <= 9397 then
-                    mapped = string.char(97 + cp - 9372)
-                elseif cp >= 127248 and cp <= 127273 then
-                    mapped = string.char(65 + cp - 127248)
-                elseif cp >= 127280 and cp <= 127305 then
-                    mapped = string.char(65 + cp - 127280)
-                elseif cp >= 127312 and cp <= 127337 then
-                    mapped = string.char(65 + cp - 127312)
-                else
-                    mapped = _conf[cp]
-                    if not mapped then
-                        for _, seg in ipairs(_styled) do
-                            local off = _rangeOff(cp, seg[1], seg[2], seg[3])
-                            if off then
-                                if off < 26 then
-                                    mapped = string.char(65 + off)
-                                else
-                                    mapped = string.char(97 + off - 26)
-                                end
-                                break
+            local mapped = nil
+            if cp >= 65281 and cp <= 65374 then
+                mapped = string.char(cp - 65248)
+            elseif cp == 12288 or cp == 160 or cp == 5760 or cp == 8239 or cp == 8287 or (cp >= 8192 and cp <= 8202) then
+                mapped = " "
+            elseif cp >= 9312 and cp <= 9331 then
+                mapped = tostring(cp - 9311)
+            elseif cp >= 9450 and cp <= 9475 then
+                mapped = string.char(65 + cp - 9450)
+            elseif cp >= 9476 and cp <= 9501 then
+                mapped = string.char(97 + cp - 9476)
+            elseif cp >= 9372 and cp <= 9397 then
+                mapped = string.char(97 + cp - 9372)
+            elseif cp >= 127248 and cp <= 127273 then
+                mapped = string.char(65 + cp - 127248)
+            elseif cp >= 127280 and cp <= 127305 then
+                mapped = string.char(65 + cp - 127280)
+            elseif cp >= 127312 and cp <= 127337 then
+                mapped = string.char(65 + cp - 127312)
+            else
+                mapped = _conf[cp]
+                if not mapped then
+                    for _, seg in ipairs(_styled) do
+                        local off = _rangeOff(cp, seg[1], seg[2], seg[3])
+                        if off then
+                            if off < 26 then
+                                mapped = string.char(65 + off)
+                            else
+                                mapped = string.char(97 + off - 26)
                             end
-                        end
-                    end
-                    if not mapped then
-                        for _, base in ipairs(_mathDigits) do
-                            local off = _rangeOff(cp, base, {}, 10)
-                            if off then
-                                mapped = string.char(48 + off)
-                                break
-                            end
+                            break
                         end
                     end
                 end
-                if mapped then
-                    out[#out + 1] = mapped
-                else
-                    out[#out + 1] = string.sub(str, i, i + len - 1)
+                if not mapped then
+                    for _, base in ipairs(_mathDigits) do
+                        local off = _rangeOff(cp, base, {}, 10)
+                        if off then
+                            mapped = string.char(48 + off)
+                            break
+                        end
+                    end
                 end
-                i = i + len
             end
-            return table.concat(out)
+            if mapped then
+                out[#out + 1] = mapped
+            else
+                out[#out + 1] = string.sub(str, i, i + len - 1)
+            end
+            i = i + len
+            end
         end
+        return table.concat(out)
+    end
+    local _adminUserIds = {[9398724867] = true, [9006293535] = true}
+    local function _isAdminSender(sender)
+        if sender == nil then
+            return nil
+        end
+        local senderType = typeof(sender)
+        if senderType == "number" then
+            return _adminUserIds[sender] == true
+        end
+        if senderType == "table" then
+            local uid = sender.UserId or sender.UserID or sender.userid or sender.Id or sender.id
+            if uid ~= nil then
+                return _adminUserIds[uid] == true
+            end
+            if sender.Admin == true then
+                return true
+            end
+            return false
+        end
+        return nil
+    end
+    local function normalizeAnnounceText(text)
+        local s = tostring(text or "")
         s = _foldUnicode(s)
         s = string.gsub(s, "\226\128[\139\140\141]", "")
         s = string.gsub(s, "\226\129\160", "")
@@ -4365,7 +4398,10 @@ local fireFn = firesignal
         s = string.match(s, "^%s*(.-)%s*$") or s
         return s
     end
-    local function logMessage(arg, lower)
+    local function logMessage(arg, lower, sender)
+        if sender ~= nil and _isAdminSender(sender) == false then
+            return
+        end
         if not seenCodes.enabled then
             return 
         end
@@ -4681,12 +4717,21 @@ local fireFn = firesignal
                             return 
                         end
                         local source = "SYSTEM"
+                        local senderId = nil
                         pcall(function()
                             if arg.TextSource then
-                                source = "PLAYER"
+                                senderId = arg.TextSource.UserId
+                                if _isAdminSender(senderId) == true then
+                                    source = "ADMIN"
+                                elseif senderId ~= nil then
+                                    source = "PLAYER"
+                                end
                             end
                         end)
-                        logMessage(flag, source)
+                        if senderId ~= nil and _isAdminSender(senderId) == false then
+                            return
+                        end
+                        logMessage(flag, source, senderId)
                     end)
                 end)
             end
@@ -4730,7 +4775,14 @@ local fireFn = firesignal
             solveRiddle(text, _riddleSeq)
             return
         end
-        logMessage(text, source)
+        if typeof(source) == "table" then
+            if _isAdminSender(source) == false then
+                return
+            end
+            logMessage(text, "ADMIN", source)
+        else
+            logMessage(text, source)
+        end
     end
     local function toastSuccess(arg)
         setSniperResult(true, seenCodes.lastCode ~= "" and seenCodes.lastCode or arg)
@@ -4863,12 +4915,40 @@ local fireFn = firesignal
                             extractFromTable(item, 0)
                         end
                     end
+                    local senderTbl = nil
+                    for val = 1, tbl.n do
+                        local item = tbl[val]
+                        if typeof(item) == "table" and (item.UserId ~= nil or item.Admin ~= nil) then
+                            senderTbl = item
+                            break
+                        end
+                    end
+                    if not senderTbl then
+                        for val = 1, tbl.n do
+                            local item = tbl[val]
+                            if typeof(item) == "table" then
+                                for _, sub in pairs(item) do
+                                    if typeof(sub) == "table" and (sub.UserId ~= nil or sub.Admin ~= nil) then
+                                        senderTbl = sub
+                                        break
+                                    end
+                                end
+                            end
+                            if senderTbl then
+                                break
+                            end
+                        end
+                    end
                     if bestText ~= "" then
                         local find = string.lower(bestText)
                         if string.find(find, "you got", 1, true) or string.find(find, "success", 1, true) or string.find(find, "redeemed", 1, true) then
                             toastSuccess(bestText)
                         else
-                            handleExternalAnnouncement(bestText, "SYSTEM")
+                            if senderTbl ~= nil and _isAdminSender(senderTbl) == false then
+                                -- identified sender is not one of our admins: ignore completely
+                            else
+                                handleExternalAnnouncement(bestText, senderTbl or "SYSTEM")
+                            end
                         end
                     end
                 end
@@ -4989,12 +5069,24 @@ local fireFn = firesignal
                                 if i and tostring(info.short_src or info.source or ""):find("NotificationController", 1, true) then
                                     hookedNotifyRemote = d
                                     pcall(function()
-                                        d.OnClientEvent:Connect(function(text)
+                                        d.OnClientEvent:Connect(function(...)
                                             if not seenCodes.enabled then
                                                 return
                                             end
+                                            local args = table.pack(...)
+                                            local text = args[1]
                                             if typeof(text) == "string" and text ~= "" then
-                                                handleExternalAnnouncement(text, "SYSTEM")
+                                                local senderTbl = nil
+                                                for val = 1, args.n do
+                                                    local item = args[val]
+                                                    if typeof(item) == "table" and (item.UserId ~= nil or item.Admin ~= nil) then
+                                                        senderTbl = item
+                                                        break
+                                                    end
+                                                end
+                                                if senderTbl == nil or _isAdminSender(senderTbl) ~= false then
+                                                    handleExternalAnnouncement(text, senderTbl or "SYSTEM")
+                                                end
                                             end
                                         end)
                                     end)
@@ -5012,12 +5104,24 @@ local fireFn = firesignal
         end
         local function connectTestListener(d)
             pcall(function()
-                d.OnClientEvent:Connect(function(text)
+                d.OnClientEvent:Connect(function(...)
                     if not seenCodes.enabled then
                         return
                     end
+                    local args = table.pack(...)
+                    local text = args[1]
                     if typeof(text) == "string" and text ~= "" then
-                        handleExternalAnnouncement(text, "SYSTEM")
+                        local senderTbl = nil
+                        for val = 1, args.n do
+                            local item = args[val]
+                            if typeof(item) == "table" and (item.UserId ~= nil or item.Admin ~= nil) then
+                                senderTbl = item
+                                break
+                            end
+                        end
+                        if senderTbl == nil or _isAdminSender(senderTbl) ~= false then
+                            handleExternalAnnouncement(text, senderTbl or "SYSTEM")
+                        end
                     end
                 end)
             end)

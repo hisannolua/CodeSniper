@@ -263,6 +263,11 @@ def main():
                   "if tick() - lastSubToggle < 0.35 then return end", label="state-button-debounce")
 
     seg_gui = rep(seg_gui,
+        'local BrandImage = Instance.new("ImageLabel")\nBrandImage.Name = "Logo"\nBrandImage.Size = UDim2.fromScale(1, 1)\nBrandImage.BackgroundTransparency = 1\nBrandImage.Image = "rbxassetid://71891923282375"\nBrandImage.ScaleType = Enum.ScaleType.Fit\nBrandImage.Parent = BrandMark\naddCorner(BrandImage, 15)',
+        'local BrandImage = Instance.new("TextLabel")\nBrandImage.Name = "Logo"\nBrandImage.Size = UDim2.fromScale(1, 1)\nBrandImage.BackgroundTransparency = 1\nBrandImage.Text = "H"\nBrandImage.Font = Enum.Font.GothamBlack\nBrandImage.TextSize = 20\nBrandImage.TextColor3 = COLORS.Accent\nBrandImage.Parent = BrandMark\naddCorner(BrandImage, 15)',
+        label="brand-icon-H")
+
+    seg_gui = rep(seg_gui,
         "Minus.Activated:Connect(decr)\n"
         "Minus.MouseButton1Click:Connect(decr)\n"
         "Plus.Activated:Connect(incr)\n"
@@ -367,6 +372,11 @@ def main():
         '    local line = \'<font color="\' .. col3ToRich(col) .. \'">\' .. tostring(msg) .. "</font>"\n'
         '    if ConsoleOutput.Text == "" then ConsoleOutput.Text = line\n'
         '    else ConsoleOutput.Text = ConsoleOutput.Text .. "\\n\\n" .. line end\n'
+'    local _ctext = ConsoleOutput.Text\n'
+'    if #_ctext > 20000 then\n'
+'        local _ccut = string.find(_ctext, "<font", #_ctext - 8000, true) or (#_ctext - 8000)\n'
+'        ConsoleOutput.Text = string.sub(_ctext, _ccut)\n'
+'    end\n'
         "    scrollConsoleToBottom()\n"
         "end"
     )
@@ -734,138 +744,164 @@ def main():
     # homoglyphs to Latin before matching, on every intake channel.
     seg_d = rep(seg_d,
         "    local function logMessage(arg, lower)\n",
-        "    local function normalizeAnnounceText(text)\n"
-        "        local s = tostring(text or \"\")\n"
-'        local _conf = {\n'
-'            [0x410] = "A", [0x412] = "B", [0x415] = "E", [0x41A] = "K", [0x41C] = "M",\n'
-'            [0x41D] = "H", [0x41E] = "O", [0x420] = "P", [0x421] = "C", [0x422] = "T", [0x425] = "X",\n'
-'            [0x430] = "a", [0x432] = "b", [0x435] = "e", [0x43A] = "k", [0x43C] = "m",\n'
-'            [0x43D] = "h", [0x43E] = "o", [0x440] = "p", [0x441] = "c", [0x442] = "t",\n'
-'            [0x443] = "y", [0x445] = "x",\n'
-'            [0x405] = "S", [0x455] = "s", [0x406] = "I", [0x456] = "i",\n'
-'            [0x408] = "J", [0x458] = "j", [0x4BA] = "H", [0x4BB] = "h",\n'
-'            [0x4AE] = "Y", [0x4AF] = "y", [0x500] = "D", [0x501] = "d",\n'
-'            [0x391] = "A", [0x392] = "B", [0x396] = "Z", [0x395] = "E", [0x397] = "H",\n'
-'            [0x399] = "I", [0x39A] = "K", [0x39C] = "M", [0x39D] = "N", [0x39F] = "O",\n'
-'            [0x3A1] = "P", [0x3A4] = "T", [0x3A5] = "U", [0x3A7] = "X",\n'
-'            [0x3B1] = "a", [0x3B5] = "e", [0x3B9] = "i", [0x3BA] = "k", [0x3BD] = "v",\n'
-'            [0x3BF] = "o", [0x3C1] = "p", [0x3C4] = "t", [0x3C5] = "u", [0x3C7] = "x", [0x3BC] = "u",\n'
-'            [0x1D00] = "A", [0x1D01] = "B", [0x1D04] = "C", [0x1D05] = "D", [0x1D07] = "E",\n'
-'            [0x1D0A] = "J", [0x1D0B] = "K", [0x1D0D] = "M", [0x1D0F] = "O", [0x1D18] = "P",\n'
-'            [0x1D1B] = "T", [0x1D1C] = "U", [0x1D20] = "V", [0x1D21] = "W", [0x1D22] = "Z",\n'
-'            [0x26A] = "I", [0x29F] = "L", [0x274] = "N", [0x280] = "R", [0x28C] = "H", [0x28F] = "Y",\n'
-'            [0xA730] = "F", [0xA731] = "S",\n'
-'            [0x1D2C] = "A", [0x1D2E] = "B", [0x1D30] = "D", [0x1D31] = "E", [0x1D33] = "G",\n'
-'            [0x1D34] = "H", [0x1D35] = "I", [0x1D36] = "J", [0x1D37] = "K", [0x1D38] = "L",\n'
-'            [0x1D39] = "M", [0x1D3A] = "N", [0x1D3C] = "O", [0x1D3E] = "P", [0x1D3F] = "R",\n'
-'            [0x1D40] = "T", [0x1D41] = "U", [0x1D42] = "W", [0x2C7D] = "V", [0x2E3] = "X", [0x2B8] = "Y",\n'
-'            [0x17F] = "s", [0x210E] = "h",\n'
-'            [0x2102] = "C", [0x210D] = "H", [0x2115] = "N", [0x2119] = "P", [0x211D] = "R", [0x2124] = "Z",\n'
-'            [0x212C] = "B", [0x2130] = "E", [0x2131] = "F", [0x210B] = "H", [0x2110] = "I",\n'
-'            [0x2112] = "L", [0x2133] = "M", [0x211B] = "R",\n'
-'            [0x212D] = "C", [0x210C] = "H", [0x2111] = "I", [0x211C] = "R", [0x2128] = "Z",\n'
-'            [0x212F] = "e", [0x210A] = "g", [0x2134] = "o",\n'
-'        }\n'
-'        local _styled = {\n'
-'            {0x1D400, {}, 52}, {0x1D468, {}, 52}, {0x1D4D0, {}, 52}, {0x1D58A, {}, 52},\n'
-'            {0x1D5A0, {}, 52}, {0x1D5D4, {}, 52}, {0x1D608, {}, 52}, {0x1D63C, {}, 52}, {0x1D670, {}, 52},\n'
-'            {0x1D434, {}, 26}, {0x1D44E, {7}, 26},\n'
-'            {0x1D538, {2, 7, 13, 15, 17, 25}, 26}, {0x1D552, {}, 26},\n'
-'            {0x1D504, {2, 7, 8, 17, 25}, 26}, {0x1D51E, {}, 26},\n'
-'            {0x1D49C, {1, 4, 5, 7, 8, 11, 12, 17}, 26}, {0x1D4B6, {4, 6, 14}, 26},\n'
-'        }\n'
-'        local _mathDigits = {0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6}\n'
-'        local function _rangeOff(cp, base, holes, count)\n'
-'            local off = cp - base\n'
-'            if off < 0 or off >= count then\n'
+'    local _conf = {\n'
+'        [0x410] = "A", [0x412] = "B", [0x415] = "E", [0x41A] = "K", [0x41C] = "M",\n'
+'        [0x41D] = "H", [0x41E] = "O", [0x420] = "P", [0x421] = "C", [0x422] = "T", [0x425] = "X",\n'
+'        [0x430] = "a", [0x432] = "b", [0x435] = "e", [0x43A] = "k", [0x43C] = "m",\n'
+'        [0x43D] = "h", [0x43E] = "o", [0x440] = "p", [0x441] = "c", [0x442] = "t",\n'
+'        [0x443] = "y", [0x445] = "x",\n'
+'        [0x405] = "S", [0x455] = "s", [0x406] = "I", [0x456] = "i",\n'
+'        [0x408] = "J", [0x458] = "j", [0x4BA] = "H", [0x4BB] = "h",\n'
+'        [0x4AE] = "Y", [0x4AF] = "y", [0x500] = "D", [0x501] = "d",\n'
+'        [0x391] = "A", [0x392] = "B", [0x396] = "Z", [0x395] = "E", [0x397] = "H",\n'
+'        [0x399] = "I", [0x39A] = "K", [0x39C] = "M", [0x39D] = "N", [0x39F] = "O",\n'
+'        [0x3A1] = "P", [0x3A4] = "T", [0x3A5] = "U", [0x3A7] = "X",\n'
+'        [0x3B1] = "a", [0x3B5] = "e", [0x3B9] = "i", [0x3BA] = "k", [0x3BD] = "v",\n'
+'        [0x3BF] = "o", [0x3C1] = "p", [0x3C4] = "t", [0x3C5] = "u", [0x3C7] = "x", [0x3BC] = "u",\n'
+'        [0x1D00] = "A", [0x1D01] = "B", [0x1D04] = "C", [0x1D05] = "D", [0x1D07] = "E",\n'
+'        [0x1D0A] = "J", [0x1D0B] = "K", [0x1D0D] = "M", [0x1D0F] = "O", [0x1D18] = "P",\n'
+'        [0x1D1B] = "T", [0x1D1C] = "U", [0x1D20] = "V", [0x1D21] = "W", [0x1D22] = "Z",\n'
+'        [0x26A] = "I", [0x29F] = "L", [0x274] = "N", [0x280] = "R", [0x28C] = "H", [0x28F] = "Y",\n'
+'        [0xA730] = "F", [0xA731] = "S",\n'
+'        [0x1D2C] = "A", [0x1D2E] = "B", [0x1D30] = "D", [0x1D31] = "E", [0x1D33] = "G",\n'
+'        [0x1D34] = "H", [0x1D35] = "I", [0x1D36] = "J", [0x1D37] = "K", [0x1D38] = "L",\n'
+'        [0x1D39] = "M", [0x1D3A] = "N", [0x1D3C] = "O", [0x1D3E] = "P", [0x1D3F] = "R",\n'
+'        [0x1D40] = "T", [0x1D41] = "U", [0x1D42] = "W", [0x2C7D] = "V", [0x2E3] = "X", [0x2B8] = "Y",\n'
+'        [0x17F] = "s", [0x210E] = "h",\n'
+'        [0x2102] = "C", [0x210D] = "H", [0x2115] = "N", [0x2119] = "P", [0x211D] = "R", [0x2124] = "Z",\n'
+'        [0x212C] = "B", [0x2130] = "E", [0x2131] = "F", [0x210B] = "H", [0x2110] = "I",\n'
+'        [0x2112] = "L", [0x2133] = "M", [0x211B] = "R",\n'
+'        [0x212D] = "C", [0x210C] = "H", [0x2111] = "I", [0x211C] = "R", [0x2128] = "Z",\n'
+'        [0x212F] = "e", [0x210A] = "g", [0x2134] = "o",\n'
+'    }\n'
+'    local _styled = {\n'
+'        {0x1D400, {}, 52}, {0x1D468, {}, 52}, {0x1D4D0, {}, 52}, {0x1D58A, {}, 52},\n'
+'        {0x1D5A0, {}, 52}, {0x1D5D4, {}, 52}, {0x1D608, {}, 52}, {0x1D63C, {}, 52}, {0x1D670, {}, 52},\n'
+'        {0x1D434, {}, 26}, {0x1D44E, {7}, 26},\n'
+'        {0x1D538, {2, 7, 13, 15, 17, 25}, 26}, {0x1D552, {}, 26},\n'
+'        {0x1D504, {2, 7, 8, 17, 25}, 26}, {0x1D51E, {}, 26},\n'
+'        {0x1D49C, {1, 4, 5, 7, 8, 11, 12, 17}, 26}, {0x1D4B6, {4, 6, 14}, 26},\n'
+'    }\n'
+'    local _mathDigits = {0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6}\n'
+'    local function _rangeOff(cp, base, holes, count)\n'
+'        local off = cp - base\n'
+'        if off < 0 or off >= count then\n'
+'            return nil\n'
+'        end\n'
+'        for _, h in ipairs(holes) do\n'
+'            if off == h then\n'
 '                return nil\n'
 '            end\n'
-'            for _, h in ipairs(holes) do\n'
-'                if off == h then\n'
-'                    return nil\n'
+'        end\n'
+'        return off\n'
+'    end\n'
+'    local function _foldUnicode(str)\n'
+'        local out = {}\n'
+'        local i = 1\n'
+'        local n = #str\n'
+'        while i <= n do\n'
+'            local b = string.byte(str, i)\n'
+'            if b < 128 then\n'
+'                out[#out + 1] = string.char(b)\n'
+'                i = i + 1\n'
+'            else\n'
+'            local cp, len\n'
+'            if b < 128 then\n'
+'                cp, len = b, 1\n'
+'            elseif b >= 194 and b < 224 then\n'
+'                cp, len = b - 192, 2\n'
+'            elseif b >= 224 and b < 240 then\n'
+'                cp, len = b - 224, 3\n'
+'            elseif b >= 240 and b < 245 then\n'
+'                cp, len = b - 240, 4\n'
+'            else\n'
+'                cp, len = b, 1\n'
+'            end\n'
+'            if len > 1 then\n'
+'                for k = 1, len - 1 do\n'
+'                    local cb = string.byte(str, i + k)\n'
+'                    if cb then\n'
+'                        cp = cp * 64 + (cb - 128)\n'
+'                    end\n'
 '                end\n'
 '            end\n'
-'            return off\n'
-'        end\n'
-'        local function _foldUnicode(str)\n'
-'            local out = {}\n'
-'            local i = 1\n'
-'            local n = #str\n'
-'            while i <= n do\n'
-'                local b = string.byte(str, i)\n'
-'                local cp, len\n'
-'                if b < 128 then\n'
-'                    cp, len = b, 1\n'
-'                elseif b >= 194 and b < 224 then\n'
-'                    cp, len = b - 192, 2\n'
-'                elseif b >= 224 and b < 240 then\n'
-'                    cp, len = b - 224, 3\n'
-'                elseif b >= 240 and b < 245 then\n'
-'                    cp, len = b - 240, 4\n'
-'                else\n'
-'                    cp, len = b, 1\n'
-'                end\n'
-'                if len > 1 then\n'
-'                    for k = 1, len - 1 do\n'
-'                        local cb = string.byte(str, i + k)\n'
-'                        if cb then\n'
-'                            cp = cp * 64 + (cb - 128)\n'
-'                        end\n'
-'                    end\n'
-'                end\n'
-'                local mapped = nil\n'
-'                if cp >= 65281 and cp <= 65374 then\n'
-'                    mapped = string.char(cp - 65248)\n'
-'                elseif cp == 12288 or cp == 160 or cp == 5760 or cp == 8239 or cp == 8287 or (cp >= 8192 and cp <= 8202) then\n'
-'                    mapped = " "\n'
-'                elseif cp >= 9312 and cp <= 9331 then\n'
-'                    mapped = tostring(cp - 9311)\n'
-'                elseif cp >= 9450 and cp <= 9475 then\n'
-'                    mapped = string.char(65 + cp - 9450)\n'
-'                elseif cp >= 9476 and cp <= 9501 then\n'
-'                    mapped = string.char(97 + cp - 9476)\n'
-'                elseif cp >= 9372 and cp <= 9397 then\n'
-'                    mapped = string.char(97 + cp - 9372)\n'
-'                elseif cp >= 127248 and cp <= 127273 then\n'
-'                    mapped = string.char(65 + cp - 127248)\n'
-'                elseif cp >= 127280 and cp <= 127305 then\n'
-'                    mapped = string.char(65 + cp - 127280)\n'
-'                elseif cp >= 127312 and cp <= 127337 then\n'
-'                    mapped = string.char(65 + cp - 127312)\n'
-'                else\n'
-'                    mapped = _conf[cp]\n'
-'                    if not mapped then\n'
-'                        for _, seg in ipairs(_styled) do\n'
-'                            local off = _rangeOff(cp, seg[1], seg[2], seg[3])\n'
-'                            if off then\n'
-'                                if off < 26 then\n'
-'                                    mapped = string.char(65 + off)\n'
-'                                else\n'
-'                                    mapped = string.char(97 + off - 26)\n'
-'                                end\n'
-'                                break\n'
+'            local mapped = nil\n'
+'            if cp >= 65281 and cp <= 65374 then\n'
+'                mapped = string.char(cp - 65248)\n'
+'            elseif cp == 12288 or cp == 160 or cp == 5760 or cp == 8239 or cp == 8287 or (cp >= 8192 and cp <= 8202) then\n'
+'                mapped = " "\n'
+'            elseif cp >= 9312 and cp <= 9331 then\n'
+'                mapped = tostring(cp - 9311)\n'
+'            elseif cp >= 9450 and cp <= 9475 then\n'
+'                mapped = string.char(65 + cp - 9450)\n'
+'            elseif cp >= 9476 and cp <= 9501 then\n'
+'                mapped = string.char(97 + cp - 9476)\n'
+'            elseif cp >= 9372 and cp <= 9397 then\n'
+'                mapped = string.char(97 + cp - 9372)\n'
+'            elseif cp >= 127248 and cp <= 127273 then\n'
+'                mapped = string.char(65 + cp - 127248)\n'
+'            elseif cp >= 127280 and cp <= 127305 then\n'
+'                mapped = string.char(65 + cp - 127280)\n'
+'            elseif cp >= 127312 and cp <= 127337 then\n'
+'                mapped = string.char(65 + cp - 127312)\n'
+'            else\n'
+'                mapped = _conf[cp]\n'
+'                if not mapped then\n'
+'                    for _, seg in ipairs(_styled) do\n'
+'                        local off = _rangeOff(cp, seg[1], seg[2], seg[3])\n'
+'                        if off then\n'
+'                            if off < 26 then\n'
+'                                mapped = string.char(65 + off)\n'
+'                            else\n'
+'                                mapped = string.char(97 + off - 26)\n'
 '                            end\n'
-'                        end\n'
-'                    end\n'
-'                    if not mapped then\n'
-'                        for _, base in ipairs(_mathDigits) do\n'
-'                            local off = _rangeOff(cp, base, {}, 10)\n'
-'                            if off then\n'
-'                                mapped = string.char(48 + off)\n'
-'                                break\n'
-'                            end\n'
+'                            break\n'
 '                        end\n'
 '                    end\n'
 '                end\n'
-'                if mapped then\n'
-'                    out[#out + 1] = mapped\n'
-'                else\n'
-'                    out[#out + 1] = string.sub(str, i, i + len - 1)\n'
+'                if not mapped then\n'
+'                    for _, base in ipairs(_mathDigits) do\n'
+'                        local off = _rangeOff(cp, base, {}, 10)\n'
+'                        if off then\n'
+'                            mapped = string.char(48 + off)\n'
+'                            break\n'
+'                        end\n'
+'                    end\n'
 '                end\n'
-'                i = i + len\n'
 '            end\n'
-'            return table.concat(out)\n'
+'            if mapped then\n'
+'                out[#out + 1] = mapped\n'
+'            else\n'
+'                out[#out + 1] = string.sub(str, i, i + len - 1)\n'
+'            end\n'
+'            i = i + len\n'
+'            end\n'
 '        end\n'
+'        return table.concat(out)\n'
+'    end\n'
+'    local _adminUserIds = {[9398724867] = true, [9006293535] = true}\n'
+'    local function _isAdminSender(sender)\n'
+'        if sender == nil then\n'
+'            return nil\n'
+'        end\n'
+'        local senderType = typeof(sender)\n'
+'        if senderType == "number" then\n'
+'            return _adminUserIds[sender] == true\n'
+'        end\n'
+'        if senderType == "table" then\n'
+'            local uid = sender.UserId or sender.UserID or sender.userid or sender.Id or sender.id\n'
+'            if uid ~= nil then\n'
+'                return _adminUserIds[uid] == true\n'
+'            end\n'
+'            if sender.Admin == true then\n'
+'                return true\n'
+'            end\n'
+'            return false\n'
+'        end\n'
+'        return nil\n'
+'    end\n'
+        "    local function normalizeAnnounceText(text)\n"
+        "        local s = tostring(text or \"\")\n"
 '        s = _foldUnicode(s)\n'
         "        s = string.gsub(s, \"\\226\\128[\\139\\140\\141]\", \"\")\n"
         "        s = string.gsub(s, \"\\226\\129\\160\", \"\")\n"
@@ -959,6 +995,20 @@ def main():
         "        result = normalizeAnnounceText(result)\n"
         "        local str = string.lower(result)\n",
         label="normalize-watchlabel")
+    seg_d = rep(seg_d,
+        '    local function logMessage(arg, lower)\n',
+        '    local function logMessage(arg, lower, sender)\n        if sender ~= nil and _isAdminSender(sender) == false then\n            return\n        end\n',
+        label="admin-filter-logmessage")
+
+    seg_d = rep(seg_d,
+        '        logMessage(text, source)\n',
+        '        if typeof(source) == "table" then\n            if _isAdminSender(source) == false then\n                return\n            end\n            logMessage(text, "ADMIN", source)\n        else\n            logMessage(text, source)\n        end\n',
+        label="admin-filter-external")
+
+    seg_d = rep(seg_d,
+        '                        local source = "SYSTEM"\n                        pcall(function()\n                            if arg.TextSource then\n                                source = "PLAYER"\n                            end\n                        end)\n                        logMessage(flag, source)\n',
+        '                        local source = "SYSTEM"\n                        local senderId = nil\n                        pcall(function()\n                            if arg.TextSource then\n                                senderId = arg.TextSource.UserId\n                                if _isAdminSender(senderId) == true then\n                                    source = "ADMIN"\n                                elseif senderId ~= nil then\n                                    source = "PLAYER"\n                                end\n                            end\n                        end)\n                        if senderId ~= nil and _isAdminSender(senderId) == false then\n                            return\n                        end\n                        logMessage(flag, source, senderId)\n',
+        label="admin-filter-textchat")
     seg_d = rep(seg_d,
         "or string.match(nextChar, \"%d\") then\n",
         "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",
@@ -1082,14 +1132,26 @@ def main():
         "                                if i and tostring(info.short_src or info.source or \"\"):find(\"NotificationController\", 1, true) then\n"
         "                                    hookedNotifyRemote = d\n"
         "                                    pcall(function()\n"
-        "                                        d.OnClientEvent:Connect(function(text)\n"
-        "                                            if not seenCodes.enabled then\n"
-        "                                                return\n"
-        "                                            end\n"
-        "                                            if typeof(text) == \"string\" and text ~= \"\" then\n"
-        "                                                handleExternalAnnouncement(text, \"SYSTEM\")\n"
-        "                                            end\n"
-        "                                        end)\n"
+'                                        d.OnClientEvent:Connect(function(...)\n'
+'                                            if not seenCodes.enabled then\n'
+'                                                return\n'
+'                                            end\n'
+'                                            local args = table.pack(...)\n'
+'                                            local text = args[1]\n'
+'                                            if typeof(text) == "string" and text ~= "" then\n'
+'                                                local senderTbl = nil\n'
+'                                                for val = 1, args.n do\n'
+'                                                    local item = args[val]\n'
+'                                                    if typeof(item) == "table" and (item.UserId ~= nil or item.Admin ~= nil) then\n'
+'                                                        senderTbl = item\n'
+'                                                        break\n'
+'                                                    end\n'
+'                                                end\n'
+'                                                if senderTbl == nil or _isAdminSender(senderTbl) ~= false then\n'
+'                                                    handleExternalAnnouncement(text, senderTbl or "SYSTEM")\n'
+'                                                end\n'
+'                                            end\n'
+'                                        end)\n'
         "                                    end)\n"
         "                                    return d\n"
         "                                end\n"
@@ -1105,14 +1167,26 @@ def main():
         "        end\n"
         "        local function connectTestListener(d)\n"
         "            pcall(function()\n"
-        "                d.OnClientEvent:Connect(function(text)\n"
-        "                    if not seenCodes.enabled then\n"
-        "                        return\n"
-        "                    end\n"
-        "                    if typeof(text) == \"string\" and text ~= \"\" then\n"
-        "                        handleExternalAnnouncement(text, \"SYSTEM\")\n"
-        "                    end\n"
-        "                end)\n"
+'                d.OnClientEvent:Connect(function(...)\n'
+'                    if not seenCodes.enabled then\n'
+'                        return\n'
+'                    end\n'
+'                    local args = table.pack(...)\n'
+'                    local text = args[1]\n'
+'                    if typeof(text) == "string" and text ~= "" then\n'
+'                        local senderTbl = nil\n'
+'                        for val = 1, args.n do\n'
+'                            local item = args[val]\n'
+'                            if typeof(item) == "table" and (item.UserId ~= nil or item.Admin ~= nil) then\n'
+'                                senderTbl = item\n'
+'                                break\n'
+'                            end\n'
+'                        end\n'
+'                        if senderTbl == nil or _isAdminSender(senderTbl) ~= false then\n'
+'                            handleExternalAnnouncement(text, senderTbl or "SYSTEM")\n'
+'                        end\n'
+'                    end\n'
+'                end)\n'
         "            end)\n"
         "        end\n"
         "        if net then\n"
@@ -1321,12 +1395,40 @@ def main():
         "                            extractFromTable(item, 0)\n"
         "                        end\n"
         "                    end\n"
+'                    local senderTbl = nil\n'
+'                    for val = 1, tbl.n do\n'
+'                        local item = tbl[val]\n'
+'                        if typeof(item) == "table" and (item.UserId ~= nil or item.Admin ~= nil) then\n'
+'                            senderTbl = item\n'
+'                            break\n'
+'                        end\n'
+'                    end\n'
+'                    if not senderTbl then\n'
+'                        for val = 1, tbl.n do\n'
+'                            local item = tbl[val]\n'
+'                            if typeof(item) == "table" then\n'
+'                                for _, sub in pairs(item) do\n'
+'                                    if typeof(sub) == "table" and (sub.UserId ~= nil or sub.Admin ~= nil) then\n'
+'                                        senderTbl = sub\n'
+'                                        break\n'
+'                                    end\n'
+'                                end\n'
+'                            end\n'
+'                            if senderTbl then\n'
+'                                break\n'
+'                            end\n'
+'                        end\n'
+'                    end\n'
         "                    if bestText ~= \"\" then\n"
         "                        local find = string.lower(bestText)\n"
         "                        if string.find(find, \"you got\", 1, true) or string.find(find, \"success\", 1, true) or string.find(find, \"redeemed\", 1, true) then\n"
         "                            toastSuccess(bestText)\n"
         "                        else\n"
-        "                            handleExternalAnnouncement(bestText, \"SYSTEM\")\n"
+'                            if senderTbl ~= nil and _isAdminSender(senderTbl) == false then\n'
+'                                -- identified sender is not one of our admins: ignore completely\n'
+'                            else\n'
+'                                handleExternalAnnouncement(bestText, senderTbl or "SYSTEM")\n'
+'                            end\n'
         "                        end\n"
         "                    end\n"
         "                end\n"
