@@ -68,6 +68,12 @@ def expanded_triggers(existing):
         add_phrase(f"{pos} code use")
         add_phrase(f"{pos} use code")
     add_phrase("code use")
+    add_phrase("more code")
+    add_phrase("more codes")
+    add("more code ?")
+    add("more code?")
+    add("more codes ?")
+    add("more codes?")
 
     # Same tier/position theme for riddle/math (original file already had tier blocks for them)
     for tier in tiers:
@@ -605,6 +611,7 @@ def main():
         "        if string.find(rollLowered, \"rolled\", 1, true) and (string.find(rollLowered, \"brainrot\", 1, true) or string.find(rollLowered, \"1 in\", 1, true)) then\n"
         "            return\n"
         "        end\n"
+        "        text = normalizeAnnounceText(text)\n"
         "        if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)\n"
         "            and not (seenCodes.awaiting and seenCodes.awaitingAnswer) then\n"
         "            _riddleSeq = _riddleSeq + 1\n"
@@ -688,6 +695,59 @@ def main():
         "                result = string.sub(result, #str + 2)\n"
         "                result = string.match(result, \"^%s*(.*)$\") or result\n",
         label="prefix-strip-trim")
+
+    # --- anti-cheat normalization: the game obfuscates EVERY announcement
+    # text with Cyrillic homoglyphs + zero-width chars between letters
+    # ("MORE CODE ?" arrives mixed-script). Strip zero-widths and map
+    # homoglyphs to Latin before matching, on every intake channel.
+    seg_d = rep(seg_d,
+        "    local function logMessage(arg, lower)\n",
+        "    local function normalizeAnnounceText(text)\n"
+        "        local s = tostring(text or \"\")\n"
+        "        s = string.gsub(s, \"\\226\\128[\\139\\140\\141]\", \"\")\n"
+        "        s = string.gsub(s, \"\\226\\129\\160\", \"\")\n"
+        "        s = string.gsub(s, \"\\239\\187\\191\", \"\")\n"
+        "        s = string.gsub(s, \"\\208\\144\", \"A\")\n"
+        "        s = string.gsub(s, \"\\208\\146\", \"B\")\n"
+        "        s = string.gsub(s, \"\\208\\149\", \"E\")\n"
+        "        s = string.gsub(s, \"\\208\\154\", \"K\")\n"
+        "        s = string.gsub(s, \"\\208\\156\", \"M\")\n"
+        "        s = string.gsub(s, \"\\208\\157\", \"H\")\n"
+        "        s = string.gsub(s, \"\\208\\158\", \"O\")\n"
+        "        s = string.gsub(s, \"\\208\\160\", \"P\")\n"
+        "        s = string.gsub(s, \"\\208\\161\", \"C\")\n"
+        "        s = string.gsub(s, \"\\208\\162\", \"T\")\n"
+        "        s = string.gsub(s, \"\\208\\165\", \"X\")\n"
+        "        s = string.gsub(s, \"\\208\\176\", \"a\")\n"
+        "        s = string.gsub(s, \"\\208\\178\", \"b\")\n"
+        "        s = string.gsub(s, \"\\208\\181\", \"e\")\n"
+        "        s = string.gsub(s, \"\\208\\186\", \"k\")\n"
+        "        s = string.gsub(s, \"\\208\\188\", \"m\")\n"
+        "        s = string.gsub(s, \"\\208\\189\", \"h\")\n"
+        "        s = string.gsub(s, \"\\208\\190\", \"o\")\n"
+        "        s = string.gsub(s, \"\\209\\128\", \"p\")\n"
+        "        s = string.gsub(s, \"\\209\\129\", \"c\")\n"
+        "        s = string.gsub(s, \"\\209\\130\", \"t\")\n"
+        "        s = string.gsub(s, \"\\209\\131\", \"y\")\n"
+        "        s = string.gsub(s, \"\\209\\133\", \"x\")\n"
+        "        return s\n"
+        "    end\n"
+        "    local function logMessage(arg, lower)\n",
+        label="normalize-helper-def")
+
+    seg_d = rep(seg_d,
+        "        local result = stripHtml(arg)\n",
+        "        local result = stripHtml(arg)\n"
+        "        result = normalizeAnnounceText(result)\n",
+        label="normalize-logmessage")
+
+    seg_d = rep(seg_d,
+        "        result = string.match(result, \"^%s*%b[]%s*(.*)$\") or result\n"
+        "        local str = string.lower(result)\n",
+        "        result = string.match(result, \"^%s*%b[]%s*(.*)$\") or result\n"
+        "        result = normalizeAnnounceText(result)\n"
+        "        local str = string.lower(result)\n",
+        label="normalize-watchlabel")
 
     # --- pushWords auto-submit: if collected words do not reach the menu
     # limit, submit them after 1.5s of silence instead of waiting forever
@@ -992,6 +1052,9 @@ def main():
         "                    local tbl = table.pack(...)\n"
         "                    local bestText = \"\"\n"
         "                    local function considerText(s)\n"
+        "                        if typeof(s) == \"string\" and string.lower(s) == \"blop\" then\n"
+        "                            return\n"
+        "                        end\n"
         "                        if typeof(s) == \"string\" and #s > #bestText then\n"
         "                            bestText = s\n"
         "                        end\n"

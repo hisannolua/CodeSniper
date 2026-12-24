@@ -3017,6 +3017,28 @@ local fireFn = firesignal
             "code use=",
             "code use...",
             "code use!",
+            "more code:",
+            "more code is:",
+            "more code is :",
+            "more code is",
+            "more code :",
+            "more code;",
+            "more code=",
+            "more code...",
+            "more code!",
+            "more codes:",
+            "more codes is:",
+            "more codes is :",
+            "more codes is",
+            "more codes :",
+            "more codes;",
+            "more codes=",
+            "more codes...",
+            "more codes!",
+            "more code ?",
+            "more code?",
+            "more codes ?",
+            "more codes?",
             "og first riddle:",
             "og first riddle is:",
             "og first riddle is :",
@@ -4151,6 +4173,36 @@ local fireFn = firesignal
             end)
         end
     end
+    local function normalizeAnnounceText(text)
+        local s = tostring(text or "")
+        s = string.gsub(s, "\226\128[\139\140\141]", "")
+        s = string.gsub(s, "\226\129\160", "")
+        s = string.gsub(s, "\239\187\191", "")
+        s = string.gsub(s, "\208\144", "A")
+        s = string.gsub(s, "\208\146", "B")
+        s = string.gsub(s, "\208\149", "E")
+        s = string.gsub(s, "\208\154", "K")
+        s = string.gsub(s, "\208\156", "M")
+        s = string.gsub(s, "\208\157", "H")
+        s = string.gsub(s, "\208\158", "O")
+        s = string.gsub(s, "\208\160", "P")
+        s = string.gsub(s, "\208\161", "C")
+        s = string.gsub(s, "\208\162", "T")
+        s = string.gsub(s, "\208\165", "X")
+        s = string.gsub(s, "\208\176", "a")
+        s = string.gsub(s, "\208\178", "b")
+        s = string.gsub(s, "\208\181", "e")
+        s = string.gsub(s, "\208\186", "k")
+        s = string.gsub(s, "\208\188", "m")
+        s = string.gsub(s, "\208\189", "h")
+        s = string.gsub(s, "\208\190", "o")
+        s = string.gsub(s, "\209\128", "p")
+        s = string.gsub(s, "\209\129", "c")
+        s = string.gsub(s, "\209\130", "t")
+        s = string.gsub(s, "\209\131", "y")
+        s = string.gsub(s, "\209\133", "x")
+        return s
+    end
     local function logMessage(arg, lower)
         if not seenCodes.enabled then
             return 
@@ -4159,6 +4211,7 @@ local fireFn = firesignal
             return 
         end
         local result = stripHtml(arg)
+        result = normalizeAnnounceText(result)
         result = string.match(result, "^%s*%b[]%s*(.*)$") or result
         local str = string.match(result, "^([%w_]+):%s")
         if str then
@@ -4303,6 +4356,7 @@ local fireFn = firesignal
         end
         local result = stripHtml(text)
         result = string.match(result, "^%s*%b[]%s*(.*)$") or result
+        result = normalizeAnnounceText(result)
         local str = string.lower(result)
         local find = ""
         if parent then
@@ -4507,6 +4561,7 @@ local fireFn = firesignal
         if string.find(rollLowered, "rolled", 1, true) and (string.find(rollLowered, "brainrot", 1, true) or string.find(rollLowered, "1 in", 1, true)) then
             return
         end
+        text = normalizeAnnounceText(text)
         if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)
             and not (seenCodes.awaiting and seenCodes.awaitingAnswer) then
             _riddleSeq = _riddleSeq + 1
@@ -4604,6 +4659,9 @@ local fireFn = firesignal
                     local tbl = table.pack(...)
                     local bestText = ""
                     local function considerText(s)
+                        if typeof(s) == "string" and string.lower(s) == "blop" then
+                            return
+                        end
                         if typeof(s) == "string" and #s > #bestText then
                             bestText = s
                         end
