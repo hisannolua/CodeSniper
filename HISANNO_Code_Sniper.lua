@@ -4115,10 +4115,12 @@ local fireFn = firesignal
             end
         end)
     end
+    local _pushSubmitToken = 0
     local function pushWords(arg, limit)
         for key in string.gmatch(arg, "%S+") do
             if #key >= 1 and string.match(key, "^[%w_%-]+$") then
                 table.insert(seenCodes.pending, key)
+                _pushSubmitToken = _pushSubmitToken + 1
                 seenCodes.lastSteps = {}
                 for index, word in ipairs(seenCodes.pending) do
                     seenCodes.lastSteps[index] = word
@@ -4135,6 +4137,18 @@ local fireFn = firesignal
                     sendChat(tbl)
                 end
             end
+        end
+        if #seenCodes.pending > 0 and seenCodes.awaiting then
+            local token = _pushSubmitToken
+            local snapshot = table.concat(seenCodes.pending, " ")
+            task.delay(1.5, function()
+                if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
+                    seenCodes.pending = {}
+                    seenCodes.awaiting = false
+                    seenCodes.awaitingAnswer = false
+                    sendChat(snapshot)
+                end
+            end)
         end
     end
     local function logMessage(arg, lower)

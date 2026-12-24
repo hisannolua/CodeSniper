@@ -689,6 +689,70 @@ def main():
         "                result = string.match(result, \"^%s*(.*)$\") or result\n",
         label="prefix-strip-trim")
 
+    # --- pushWords auto-submit: if collected words do not reach the menu
+    # limit, submit them after 1.5s of silence instead of waiting forever
+    # for more announcement words (single-message codes never reach limit).
+    seg_d = rep(seg_d,
+        "    local function pushWords(arg, limit)\n"
+        "        for key in string.gmatch(arg, \"%S+\") do\n"
+        "            if #key >= 1 and string.match(key, \"^[%w_%-]+$\") then\n"
+        "                table.insert(seenCodes.pending, key)\n"
+        "                seenCodes.lastSteps = {}\n"
+        "                for index, word in ipairs(seenCodes.pending) do\n"
+        "                    seenCodes.lastSteps[index] = word\n"
+        "                end\n"
+        "                refreshSniperHud(\"STEP \" .. tostring(#seenCodes.pending) .. \" / \" .. tostring(limit))\n"
+        "                logLine(\"Step: \" .. key .. \" (\" .. #seenCodes.pending .. \"/\" .. limit .. \")\", Color3.fromRGB(200, 220, 255))\n"
+        "                findFirstChild(table.concat(seenCodes.pending, \" \"))\n"
+        "                if #seenCodes.pending >= limit then\n"
+        "                    local tbl = table.concat(seenCodes.pending, \" \")\n"
+        "                    seenCodes.pending = {\n"
+        "                    }\n"
+        "                    seenCodes.awaiting = false\n"
+        "                    seenCodes.awaitingAnswer = false\n"
+        "                    sendChat(tbl)\n"
+        "                end\n"
+        "            end\n"
+        "        end\n"
+        "    end\n",
+        "    local _pushSubmitToken = 0\n"
+        "    local function pushWords(arg, limit)\n"
+        "        for key in string.gmatch(arg, \"%S+\") do\n"
+        "            if #key >= 1 and string.match(key, \"^[%w_%-]+$\") then\n"
+        "                table.insert(seenCodes.pending, key)\n"
+        "                _pushSubmitToken = _pushSubmitToken + 1\n"
+        "                seenCodes.lastSteps = {}\n"
+        "                for index, word in ipairs(seenCodes.pending) do\n"
+        "                    seenCodes.lastSteps[index] = word\n"
+        "                end\n"
+        "                refreshSniperHud(\"STEP \" .. tostring(#seenCodes.pending) .. \" / \" .. tostring(limit))\n"
+        "                logLine(\"Step: \" .. key .. \" (\" .. #seenCodes.pending .. \"/\" .. limit .. \")\", Color3.fromRGB(200, 220, 255))\n"
+        "                findFirstChild(table.concat(seenCodes.pending, \" \"))\n"
+        "                if #seenCodes.pending >= limit then\n"
+        "                    local tbl = table.concat(seenCodes.pending, \" \")\n"
+        "                    seenCodes.pending = {\n"
+        "                    }\n"
+        "                    seenCodes.awaiting = false\n"
+        "                    seenCodes.awaitingAnswer = false\n"
+        "                    sendChat(tbl)\n"
+        "                end\n"
+        "            end\n"
+        "        end\n"
+        "        if #seenCodes.pending > 0 and seenCodes.awaiting then\n"
+        "            local token = _pushSubmitToken\n"
+        "            local snapshot = table.concat(seenCodes.pending, \" \")\n"
+        "            task.delay(1.5, function()\n"
+        "                if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, \" \") == snapshot then\n"
+        "                    seenCodes.pending = {}\n"
+        "                    seenCodes.awaiting = false\n"
+        "                    seenCodes.awaitingAnswer = false\n"
+        "                    sendChat(snapshot)\n"
+        "                end\n"
+        "            end)\n"
+        "        end\n"
+        "    end\n",
+        label="pushwords-autosubmit")
+
     # --- self-test via ONLY fake game announcements through the game's own
     # NotificationController RemoteEvent. No own GUI/banner/labels at all.
     # Sequence like a real drop: msg1 = any trigger, then each word its own message.
