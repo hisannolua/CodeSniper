@@ -201,6 +201,29 @@ def main():
     assert n05 == 3, f"task.wait(0.05) count {n05}"
     seg_a = seg_a.replace("task.wait(0.05)", "task.wait(SUBMIT_DELAY)")
     seg_a = rep(seg_a, "task.wait(0.2)", "task.wait(0.05)", label="strategy2-open-wait")
+    seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
+        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    pcall(function() box:CaptureFocus() end)\n    task.wait(0.2 + math.random() * 0.35)\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        task.wait(0.12 + math.random() * 0.2)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    for i = prefix + 1, #code do\n        typed = typed .. string.sub(code, i, i)\n        pcall(function() box.Text = typed end)\n        task.wait(0.07 + math.random() * 0.13)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        if string.sub(code, i, i) == " " then\n            task.wait(0.15 + math.random() * 0.3)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n        end\n    end\n    task.wait(0.4 + math.random() * 0.7)\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
+        label="human-typing-helper")
+
+    seg_a = rep(seg_a,
+        '    local anyOk = false\n    for _, fn in ipairs(methods) do\n        local ok = pcall(fn)\n        anyOk = anyOk or ok\n    end\n    return anyOk',
+        '    local anyOk = false\n    for _, fn in ipairs(methods) do\n        local ok = pcall(fn)\n        if ok then\n            anyOk = true\n            break\n        end\n    end\n    return anyOk',
+        label="clickbutton-first-success")
+
+    seg_a = rep(seg_a,
+        '            if box then\n                pcall(function() box.Text = code end)\n                task.wait(SUBMIT_DELAY)\n                if submitBtn then clickButton(submitBtn) end\n                fireBoxFocusLost(box)\n                return true, "submitted via PlayerGui.Codes"\n            end',
+        '            if box then\n                humanTypeIntoBox(box, code)\n                if submitBtn then clickButton(submitBtn) end\n                return true, "submitted via PlayerGui.Codes"\n            end',
+        label="human-type-strategy1")
+
+    seg_a = rep(seg_a,
+        '    pcall(function() box.Text = code end)\n    task.wait(SUBMIT_DELAY)',
+        '    humanTypeIntoBox(box, code)',
+        label="human-type-strategy2")
+
+    seg_a = rep(seg_a,
+        '    if redeemBtn then clickButton(redeemBtn) end\n    fireBoxFocusLost(box)',
+        '    if redeemBtn then clickButton(redeemBtn) end',
+        label="no-fake-focuslost")
     seg_a = rep(seg_a, "        if box then break end\n        task.wait(0.1)",
                 "        if box then break end\n        task.wait(0.03)", label="poll-wait")
 
@@ -995,6 +1018,15 @@ def main():
         '        local text = arg.Text\n        if text == nil or text == "" then\n            return \n        end\n',
         '        local text = arg.Text\n        if text == nil or text == "" then\n            return \n        end\n        local _rawLower = string.lower(text)\n        local _parentObj = arg.Parent\n        local _parentName = _parentObj and string.lower(_parentObj.Name) or ""\n        if not string.find(_rawLower, "code", 1, true)\n            and not string.find(_rawLower, "jumpscare", 1, true)\n            and not string.find(_rawLower, "devfreez", 1, true)\n            and not string.find(_rawLower, "admin", 1, true)\n            and not string.find(_rawLower, "riddle", 1, true)\n            and not string.find(_rawLower, "anagram", 1, true)\n            and not string.find(_rawLower, "math", 1, true)\n            and not string.find(_parentName, "jumpscare", 1, true)\n            and not string.find(_parentName, "devfreez", 1, true)\n            and not string.find(_rawLower, "^%w %w %w ")\n            and not string.find(_rawLower, "^%w %w %w$")\n            and not string.find(_rawLower, " %w %w %w ")\n            and not string.find(_rawLower, " %w %w %w$")\n            and not string.find(text, "[\\128-\\255]") then\n            return\n        end\n',
         label="watchlabel-prefilter")
+    seg_d = rep(seg_d,
+        '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                text.Text = val\n                if seenCodes.fast then\n                    task.wait(0.01) -- fast redeem delay\n                else\n                    task.wait(0.02) -- normal redeem delay (was 0.1s)\n                end\n                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                        pcall(function()\n                            fireFn(mouseButton1Click.Activated)\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait()\n                    end\n                else\n                    fn()\n                end\n                task.wait(0.02)\n                if text.Text == val then\n                    text.Text = ""\n                end\n',
+        '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                task.wait(0.5 + math.random() * 0.9)\n                humanTypeIntoBox(text, val)\n                local function fn()\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                    else\n                        pcall(function()\n                            mouseButton1Click.MouseButton1Click:Fire()\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait(0.15)\n                    end\n                else\n                    fn()\n                end\n',
+        label="humanized-sendchat")
+
+    seg_d = rep(seg_d,
+        '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n                if text then\n                    text.Text = arg\n                end\n',
+        '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n                if text then\n                    humanTypeIntoBox(text, arg)\n                end\n',
+        label="humanized-livefill")
     seg_d = rep(seg_d,
         "or string.match(nextChar, \"%d\") then\n",
         "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",

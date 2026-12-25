@@ -241,7 +241,10 @@ local function clickButton(btn)
     local anyOk = false
     for _, fn in ipairs(methods) do
         local ok = pcall(fn)
-        anyOk = anyOk or ok
+        if ok then
+            anyOk = true
+            break
+        end
     end
     return anyOk
 end
@@ -280,6 +283,51 @@ local function fireBoxFocusLost(box)
     end
     
     return anyFired
+end
+
+local _humanTypeToken = 0
+local function humanTypeIntoBox(box, code)
+    if not box then
+        return false
+    end
+    _humanTypeToken = _humanTypeToken + 1
+    local myToken = _humanTypeToken
+    pcall(function() box:CaptureFocus() end)
+    task.wait(0.2 + math.random() * 0.35)
+    if myToken ~= _humanTypeToken then
+        return false
+    end
+    local current = ""
+    pcall(function() current = box.Text or "" end)
+    local prefix = 0
+    local maxCommon = math.min(#current, #code)
+    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do
+        prefix = prefix + 1
+    end
+    local typed = string.sub(code, 1, prefix)
+    if prefix < #current then
+        pcall(function() box.Text = typed end)
+        task.wait(0.12 + math.random() * 0.2)
+        if myToken ~= _humanTypeToken then
+            return false
+        end
+    end
+    for i = prefix + 1, #code do
+        typed = typed .. string.sub(code, i, i)
+        pcall(function() box.Text = typed end)
+        task.wait(0.07 + math.random() * 0.13)
+        if myToken ~= _humanTypeToken then
+            return false
+        end
+        if string.sub(code, i, i) == " " then
+            task.wait(0.15 + math.random() * 0.3)
+            if myToken ~= _humanTypeToken then
+                return false
+            end
+        end
+    end
+    task.wait(0.4 + math.random() * 0.7)
+    return myToken == _humanTypeToken
 end
 
 function typeAndSubmitCode(code)
@@ -332,10 +380,8 @@ function typeAndSubmitCode(code)
             end
 
             if box then
-                pcall(function() box.Text = code end)
-                task.wait(SUBMIT_DELAY)
+                humanTypeIntoBox(box, code)
                 if submitBtn then clickButton(submitBtn) end
-                fireBoxFocusLost(box)
                 return true, "submitted via PlayerGui.Codes"
             end
         end
@@ -375,8 +421,7 @@ function typeAndSubmitCode(code)
 
     if not box then return false, "no codebox visible" end
 
-    pcall(function() box.Text = code end)
-    task.wait(SUBMIT_DELAY)
+    humanTypeIntoBox(box, code)
 
     local redeemBtn = nil
     local searchNames = {"submit","redeem","claim","confirm","enter","send","apply","ok","use","go","check"}
@@ -404,7 +449,6 @@ function typeAndSubmitCode(code)
     end
 
     if redeemBtn then clickButton(redeemBtn) end
-    fireBoxFocusLost(box)
 
     return true, "submitted via dynamic search"
 end
@@ -4019,7 +4063,7 @@ local fireFn = firesignal
                 local redeemGui = codesFolder and codesFolder:FindFirstChild("CodeRedeem")
                 local text = redeemGui and redeemGui:FindFirstChild("TextBox")
                 if text then
-                    text.Text = arg
+                    humanTypeIntoBox(text, arg)
                 end
             end)
         end)
@@ -4088,36 +4132,26 @@ local fireFn = firesignal
                     return
                 end
                 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-                text.Text = val
-                if seenCodes.fast then
-                    task.wait(0.01) -- fast redeem delay
-                else
-                    task.wait(0.02) -- normal redeem delay (was 0.1s)
-                end
+                task.wait(0.5 + math.random() * 0.9)
+                humanTypeIntoBox(text, val)
                 local function fn()
-                    pcall(function()
-                        mouseButton1Click:Activate()
-                    end)
                     if fireFn then
                         pcall(function()
                             fireFn(mouseButton1Click.MouseButton1Click)
                         end)
+                    else
                         pcall(function()
-                            fireFn(mouseButton1Click.Activated)
+                            mouseButton1Click.MouseButton1Click:Fire()
                         end)
                     end
                 end
                 if seenCodes.spam then
                     for val = 1, 20 do
                         fn()
-                        task.wait()
+                        task.wait(0.15)
                     end
                 else
                     fn()
-                end
-                task.wait(0.02)
-                if text.Text == val then
-                    text.Text = ""
                 end
             end)
         end)
