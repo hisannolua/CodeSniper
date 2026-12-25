@@ -241,10 +241,7 @@ local function clickButton(btn)
     local anyOk = false
     for _, fn in ipairs(methods) do
         local ok = pcall(fn)
-        if ok then
-            anyOk = true
-            break
-        end
+        anyOk = anyOk or ok
     end
     return anyOk
 end
@@ -285,49 +282,42 @@ local function fireBoxFocusLost(box)
     return anyFired
 end
 
-local _humanTypeToken = 0
-local function humanTypeIntoBox(box, code)
-    if not box then
-        return false
+local _antiKickInstalled = false
+local function installAntiKick()
+    if _antiKickInstalled then
+        return
     end
-    _humanTypeToken = _humanTypeToken + 1
-    local myToken = _humanTypeToken
-    task.wait(0.03 + math.random() * 0.05)
-    if myToken ~= _humanTypeToken then
-        return false
-    end
-    local current = ""
-    pcall(function() current = box.Text or "" end)
-    local prefix = 0
-    local maxCommon = math.min(#current, #code)
-    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do
-        prefix = prefix + 1
-    end
-    local typed = string.sub(code, 1, prefix)
-    if prefix < #current then
-        pcall(function() box.Text = typed end)
-        task.wait(0.03 + math.random() * 0.06)
-        if myToken ~= _humanTypeToken then
-            return false
+    _antiKickInstalled = true
+    pcall(function()
+        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then
+            return
         end
-    end
-    for i = prefix + 1, #code do
-        typed = typed .. string.sub(code, i, i)
-        pcall(function() box.Text = typed end)
-        task.wait(0.035 + math.random() * 0.065)
-        if myToken ~= _humanTypeToken then
-            return false
+        local mt = getrawmetatable(game)
+        if not mt or not mt.__namecall then
+            return
         end
-        if string.sub(code, i, i) == " " then
-            task.wait(0.05 + math.random() * 0.1)
-            if myToken ~= _humanTypeToken then
-                return false
+        local oldNamecall = mt.__namecall
+        setreadonly(mt, false)
+        mt.__namecall = newcclosure(function(self, ...)
+            if getnamecallmethod() == "Kick" then
+                return nil
             end
+            return oldNamecall(self, ...)
+        end)
+        setreadonly(mt, true)
+    end)
+    pcall(function()
+        local hook = hookFn or hookfunction
+        local players = game:GetService("Players")
+        local lp = players and players.LocalPlayer
+        if hook and lp and lp.Kick then
+            hook(lp.Kick, function()
+                return nil
+            end)
         end
-    end
-    task.wait(0.05 + math.random() * 0.12)
-    return myToken == _humanTypeToken
+    end)
 end
+installAntiKick()
 
 function typeAndSubmitCode(code)
     local pg = playerGui or player:FindFirstChildOfClass("PlayerGui")
@@ -379,8 +369,10 @@ function typeAndSubmitCode(code)
             end
 
             if box then
-                humanTypeIntoBox(box, code)
+                pcall(function() box.Text = code end)
+                task.wait(SUBMIT_DELAY)
                 if submitBtn then clickButton(submitBtn) end
+                fireBoxFocusLost(box)
                 return true, "submitted via PlayerGui.Codes"
             end
         end
@@ -420,7 +412,8 @@ function typeAndSubmitCode(code)
 
     if not box then return false, "no codebox visible" end
 
-    humanTypeIntoBox(box, code)
+    pcall(function() box.Text = code end)
+    task.wait(SUBMIT_DELAY)
 
     local redeemBtn = nil
     local searchNames = {"submit","redeem","claim","confirm","enter","send","apply","ok","use","go","check"}
@@ -448,6 +441,7 @@ function typeAndSubmitCode(code)
     end
 
     if redeemBtn then clickButton(redeemBtn) end
+    fireBoxFocusLost(box)
 
     return true, "submitted via dynamic search"
 end
@@ -4062,7 +4056,7 @@ local fireFn = firesignal
                 local redeemGui = codesFolder and codesFolder:FindFirstChild("CodeRedeem")
                 local text = redeemGui and redeemGui:FindFirstChild("TextBox")
                 if text then
-                    humanTypeIntoBox(text, arg)
+                    text.Text = arg
                 end
             end)
         end)
@@ -4131,26 +4125,36 @@ local fireFn = firesignal
                     return
                 end
                 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-                task.wait(0.05 + math.random() * 0.12)
-                humanTypeIntoBox(text, val)
+                text.Text = val
+                if seenCodes.fast then
+                    task.wait(0.01) -- fast redeem delay
+                else
+                    task.wait(0.02) -- normal redeem delay (was 0.1s)
+                end
                 local function fn()
+                    pcall(function()
+                        mouseButton1Click:Activate()
+                    end)
                     if fireFn then
                         pcall(function()
                             fireFn(mouseButton1Click.MouseButton1Click)
                         end)
-                    else
                         pcall(function()
-                            mouseButton1Click.MouseButton1Click:Fire()
+                            fireFn(mouseButton1Click.Activated)
                         end)
                     end
                 end
                 if seenCodes.spam then
                     for val = 1, 20 do
                         fn()
-                        task.wait(0.15)
+                        task.wait()
                     end
                 else
                     fn()
+                end
+                task.wait(0.02)
+                if text.Text == val then
+                    text.Text = ""
                 end
             end)
         end)
