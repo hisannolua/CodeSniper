@@ -75,6 +75,36 @@ def expanded_triggers(existing):
     add("more codes ?")
     add("more codes?")
 
+    # CODINI theme (user: THE LAST CODINI IS: / USE CODINI: / USE CODINI IS: /
+    # OG LAST CODINI IS: ...): mirror of the CODE family with the new noun
+    for tier in tiers:
+        add_phrase(f"{tier} use codini")
+        add_phrase(f"{tier} codini use")
+        add_phrase(f"{tier} usecodini")
+        for pos in positions:
+            add_phrase(f"{tier} {pos} codini")
+            add_phrase(f"{pos} {tier} codini")
+            add_phrase(f"{tier} {pos} codini use")
+            add_phrase(f"{pos} {tier} codini use")
+            add_phrase(f"{pos} {tier} use codini")
+            add_phrase(f"{tier} {pos} use codini")
+    for pos in positions:
+        add_phrase(f"{pos} codini")
+        add_phrase(f"{pos} codini use")
+        add_phrase(f"{pos} use codini")
+        add_phrase(f"the {pos} codini")
+    add_phrase("use codini")
+    add_phrase("codini use")
+    add_phrase("usecodini")
+    add_phrase("more codini")
+    add_phrase("more codinis")
+    add("more codini ?")
+    add("more codini?")
+    add("more codinis ?")
+    add("more codinis?")
+    for base in ["usse codini", "usee codini", "ussee codini", "uuse codini"]:
+        add_phrase(base)
+
     # Same tier/position theme for riddle/math (original file already had tier blocks for them)
     for tier in tiers:
         for pos in positions:

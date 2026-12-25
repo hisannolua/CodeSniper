@@ -184,7 +184,7 @@ GUI-деревья, контроллеры, getinfo/getconstants/getupvalues х�
 loadstring(game:HttpGet("https://raw.githubusercontent.com/hisannolua/CodeSniper/arena/07785cce-codesniper/tools/find_announcement_gui.lua"))()
 ```
 
-## Триггеры: 604 → 2480 (только по теме CODE)
+## Триггеры: 604 → 3829 (темы CODE и CODINI)
 
 База — оригинальные 604 из референса. Добавлены **только похожие CODE-фразы**
 в том же стиле анонсов игры (без новых существительных типа puzzle/hint и
@@ -197,6 +197,9 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/hisannolua/CodeSniper
 - та же тир/позиция тема для riddle/math (в оригинале тир-блоки для них уже были);
 - явные опечатки **USSE CODE: / USEE CODE:** (+ `USSEE`, `UUSE`, с тирами и позициями)
   — дополнительно к автогенерации удвоенных букв.
+- зеркальное семейство **CODINI** (та же схема, +1349): `USE CODINI:`,
+  `USE CODINI IS:`, `THE LAST CODINI IS:`, `OG LAST CODINI IS:`, `CODINI USE:`,
+  `MORE CODINI?` и т.п., с опечатками `USSE CODINI:`.
 
 Механика сохранена: автогенерация вариантов с удвоенными/утроенными буквами и
 collapsed-матч. Матчер по-прежнему матчит только с начала строки, бакеты по
