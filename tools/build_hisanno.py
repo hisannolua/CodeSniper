@@ -1013,7 +1013,7 @@ def main():
         label="collapsed-bucket-fallback")
 
     # --- pushWords auto-submit: if collected words do not reach the menu
-    # limit, submit them after 3.5s of silence instead of waiting forever
+    # limit, submit them after 6s of silence instead of waiting forever
     # for more announcement words (single-message codes never reach limit).
     seg_d = rep(seg_d,
         "    local function pushWords(arg, limit)\n"
@@ -1064,7 +1064,7 @@ def main():
         "        if #seenCodes.pending > 0 and seenCodes.awaiting then\n"
         "            local token = _pushSubmitToken\n"
         "            local snapshot = table.concat(seenCodes.pending, \" \")\n"
-        "            task.delay(3.5, function()\n"
+        "            task.delay(6, function()\n"
         "                if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, \" \") == snapshot then\n"
         "                    seenCodes.pending = {}\n"
         "                    seenCodes.awaiting = false\n"

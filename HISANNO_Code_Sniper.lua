@@ -4153,7 +4153,7 @@ local fireFn = firesignal
         if #seenCodes.pending > 0 and seenCodes.awaiting then
             local token = _pushSubmitToken
             local snapshot = table.concat(seenCodes.pending, " ")
-            task.delay(3.5, function()
+            task.delay(6, function()
                 if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
                     seenCodes.pending = {}
                     seenCodes.awaiting = false
