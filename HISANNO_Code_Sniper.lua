@@ -241,7 +241,10 @@ local function clickButton(btn)
     local anyOk = false
     for _, fn in ipairs(methods) do
         local ok = pcall(fn)
-        anyOk = anyOk or ok
+        if ok then
+            anyOk = true
+            break
+        end
     end
     return anyOk
 end
@@ -319,6 +322,50 @@ local function installAntiKick()
 end
 installAntiKick()
 
+local _humanTypeToken = 0
+local function humanTypeIntoBox(box, code)
+    if not box then
+        return false
+    end
+    _humanTypeToken = _humanTypeToken + 1
+    local myToken = _humanTypeToken
+    task.wait(0.03 + math.random() * 0.05)
+    if myToken ~= _humanTypeToken then
+        return false
+    end
+    local current = ""
+    pcall(function() current = box.Text or "" end)
+    local prefix = 0
+    local maxCommon = math.min(#current, #code)
+    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do
+        prefix = prefix + 1
+    end
+    local typed = string.sub(code, 1, prefix)
+    if prefix < #current then
+        pcall(function() box.Text = typed end)
+        task.wait(0.03 + math.random() * 0.06)
+        if myToken ~= _humanTypeToken then
+            return false
+        end
+    end
+    for i = prefix + 1, #code do
+        typed = typed .. string.sub(code, i, i)
+        pcall(function() box.Text = typed end)
+        task.wait(0.035 + math.random() * 0.065)
+        if myToken ~= _humanTypeToken then
+            return false
+        end
+        if string.sub(code, i, i) == " " then
+            task.wait(0.05 + math.random() * 0.1)
+            if myToken ~= _humanTypeToken then
+                return false
+            end
+        end
+    end
+    task.wait(0.05 + math.random() * 0.12)
+    return myToken == _humanTypeToken
+end
+
 function typeAndSubmitCode(code)
     local pg = playerGui or player:FindFirstChildOfClass("PlayerGui")
     if not pg then return false, "no PlayerGui" end
@@ -369,10 +416,8 @@ function typeAndSubmitCode(code)
             end
 
             if box then
-                pcall(function() box.Text = code end)
-                task.wait(SUBMIT_DELAY)
+                humanTypeIntoBox(box, code)
                 if submitBtn then clickButton(submitBtn) end
-                fireBoxFocusLost(box)
                 return true, "submitted via PlayerGui.Codes"
             end
         end
@@ -412,8 +457,7 @@ function typeAndSubmitCode(code)
 
     if not box then return false, "no codebox visible" end
 
-    pcall(function() box.Text = code end)
-    task.wait(SUBMIT_DELAY)
+    humanTypeIntoBox(box, code)
 
     local redeemBtn = nil
     local searchNames = {"submit","redeem","claim","confirm","enter","send","apply","ok","use","go","check"}
@@ -441,7 +485,6 @@ function typeAndSubmitCode(code)
     end
 
     if redeemBtn then clickButton(redeemBtn) end
-    fireBoxFocusLost(box)
 
     return true, "submitted via dynamic search"
 end
@@ -4056,7 +4099,7 @@ local fireFn = firesignal
                 local redeemGui = codesFolder and codesFolder:FindFirstChild("CodeRedeem")
                 local text = redeemGui and redeemGui:FindFirstChild("TextBox")
                 if text then
-                    text.Text = arg
+                    humanTypeIntoBox(text, arg)
                 end
             end)
         end)
@@ -4125,36 +4168,26 @@ local fireFn = firesignal
                     return
                 end
                 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-                text.Text = val
-                if seenCodes.fast then
-                    task.wait(0.01) -- fast redeem delay
-                else
-                    task.wait(0.02) -- normal redeem delay (was 0.1s)
-                end
+                task.wait(0.05 + math.random() * 0.12)
+                humanTypeIntoBox(text, val)
                 local function fn()
-                    pcall(function()
-                        mouseButton1Click:Activate()
-                    end)
                     if fireFn then
                         pcall(function()
                             fireFn(mouseButton1Click.MouseButton1Click)
                         end)
+                    else
                         pcall(function()
-                            fireFn(mouseButton1Click.Activated)
+                            mouseButton1Click.MouseButton1Click:Fire()
                         end)
                     end
                 end
                 if seenCodes.spam then
                     for val = 1, 20 do
                         fn()
-                        task.wait()
+                        task.wait(0.15)
                     end
                 else
                     fn()
-                end
-                task.wait(0.02)
-                if text.Text == val then
-                    text.Text = ""
                 end
             end)
         end)
@@ -4417,6 +4450,34 @@ local fireFn = firesignal
         end
         return s
     end
+    local _awaitToken = 0
+    local function armAwaitExpiry()
+        _awaitToken = _awaitToken + 1
+        local tok = _awaitToken
+        task.delay(20, function()
+            if tok == _awaitToken and seenCodes.awaitingAnswer then
+                seenCodes.awaitingAnswer = false
+                seenCodes.awaiting = false
+                seenCodes.pending = {}
+            end
+        end)
+    end
+    local function codeStepWords(text, maxWords, requireLetter)
+        local count = 0
+        for tok in string.gmatch(text, "%S+") do
+            count = count + 1
+            if count > maxWords then
+                return false
+            end
+            if not string.match(tok, "^[%w_%-]+$") then
+                return false
+            end
+            if requireLetter and not string.find(tok, "[A-Za-z]") then
+                return false
+            end
+        end
+        return count >= 1
+    end
     local function logMessage(arg, lower, sender)
         if sender ~= nil and _isAdminSender(sender) == false then
             return
@@ -4524,6 +4585,7 @@ local fireFn = firesignal
                 -- gui trigger-only also waits for following word announcements (multi-part drops)
                 logLine("Trigger found! Waiting for answer...", Color3.fromRGB(255, 200, 100))
                 seenCodes.awaitingAnswer = true
+                armAwaitExpiry()
                 return 
             end
             local mathResult = evalMath(cleaned)
@@ -4534,7 +4596,13 @@ local fireFn = firesignal
                 seenCodes.awaitingAnswer = false
                 return 
             end
-            pushWords(cleaned, seenCodes.wordLimit)
+            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then
+                pushWords(cleaned, seenCodes.wordLimit)
+            else
+                seenCodes.awaitingAnswer = true
+                armAwaitExpiry()
+                logLine("Trigger found! Waiting for answer...", Color3.fromRGB(255, 200, 100))
+            end
             return 
         end
         if seenCodes.awaitingAnswer and seenCodes.awaiting then
@@ -4546,8 +4614,12 @@ local fireFn = firesignal
                 seenCodes.awaitingAnswer = false
                 return 
             end
-            pushWords(result, seenCodes.wordLimit)
-            return 
+            local stepText = string.gsub(result, "[^%w%-%s]", " ")
+            if codeStepWords(stepText, 2, true) then
+                armAwaitExpiry()
+                pushWords(stepText, seenCodes.wordLimit)
+                return
+            end
         end
         if MentionTrigger(result) and seenCodes.logAll then
             logLine("[NO TRIGGER] " .. result, Color3.fromRGB(255, 170, 90))

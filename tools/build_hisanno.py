@@ -204,6 +204,30 @@ def main():
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
         'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function()\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\n\nfunction typeAndSubmitCode(code)',
         label="anti-kick-hook")
+    seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
+        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    task.wait(0.03 + math.random() * 0.05)\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        task.wait(0.03 + math.random() * 0.06)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    for i = prefix + 1, #code do\n        typed = typed .. string.sub(code, i, i)\n        pcall(function() box.Text = typed end)\n        task.wait(0.035 + math.random() * 0.065)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        if string.sub(code, i, i) == " " then\n            task.wait(0.05 + math.random() * 0.1)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n        end\n    end\n    task.wait(0.05 + math.random() * 0.12)\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
+        label="human-typing-helper")
+
+    seg_a = rep(seg_a,
+        '    local anyOk = false\n    for _, fn in ipairs(methods) do\n        local ok = pcall(fn)\n        anyOk = anyOk or ok\n    end\n    return anyOk',
+        '    local anyOk = false\n    for _, fn in ipairs(methods) do\n        local ok = pcall(fn)\n        if ok then\n            anyOk = true\n            break\n        end\n    end\n    return anyOk',
+        label="clickbutton-first-success")
+
+    seg_a = rep(seg_a,
+        '            if box then\n                pcall(function() box.Text = code end)\n                task.wait(SUBMIT_DELAY)\n                if submitBtn then clickButton(submitBtn) end\n                fireBoxFocusLost(box)\n                return true, "submitted via PlayerGui.Codes"\n            end',
+        '            if box then\n                humanTypeIntoBox(box, code)\n                if submitBtn then clickButton(submitBtn) end\n                return true, "submitted via PlayerGui.Codes"\n            end',
+        label="human-type-strategy1")
+
+    seg_a = rep(seg_a,
+        '    pcall(function() box.Text = code end)\n    task.wait(SUBMIT_DELAY)',
+        '    humanTypeIntoBox(box, code)',
+        label="human-type-strategy2")
+
+    seg_a = rep(seg_a,
+        '    if redeemBtn then clickButton(redeemBtn) end\n    fireBoxFocusLost(box)',
+        '    if redeemBtn then clickButton(redeemBtn) end',
+        label="no-fake-focuslost")
+
 
 
 
@@ -1005,6 +1029,16 @@ def main():
         label="watchlabel-prefilter")
 
     seg_d = rep(seg_d,
+        '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                text.Text = val\n                if seenCodes.fast then\n                    task.wait(0.01) -- fast redeem delay\n                else\n                    task.wait(0.02) -- normal redeem delay (was 0.1s)\n                end\n                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                        pcall(function()\n                            fireFn(mouseButton1Click.Activated)\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait()\n                    end\n                else\n                    fn()\n                end\n                task.wait(0.02)\n                if text.Text == val then\n                    text.Text = ""\n                end\n',
+        '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                task.wait(0.05 + math.random() * 0.12)\n                humanTypeIntoBox(text, val)\n                local function fn()\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                    else\n                        pcall(function()\n                            mouseButton1Click.MouseButton1Click:Fire()\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait(0.15)\n                    end\n                else\n                    fn()\n                end\n',
+        label="humanized-sendchat")
+
+    seg_d = rep(seg_d,
+        '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n                if text then\n                    text.Text = arg\n                end\n',
+        '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n                if text then\n                    humanTypeIntoBox(text, arg)\n                end\n',
+        label="humanized-livefill")
+
+    seg_d = rep(seg_d,
         '        if string.find(lowered, "rolled", 1, true) and (string.find(lowered, "brainrot", 1, true) or string.find(lowered, "1 in", 1, true) or string.find(lowered, "rolled a ", 1, true) or string.find(lowered, "rolled an ", 1, true)) then\n            return\n        end\n',
         '        if string.find(lowered, "rolled", 1, true) and (string.find(lowered, "brainrot", 1, true) or string.find(lowered, "1 in", 1, true) or string.find(lowered, "rolled a ", 1, true) or string.find(lowered, "rolled an ", 1, true)) then\n            return\n        end\n        if string.find(lowered, "jumpscare concert", 1, true) then\n            return\n        end\n        if string.find(lowered, "lasts", 1, true) and string.find(lowered, "min", 1, true) then\n            return\n        end\n',
         label="drop-jumpscare-concert-logmessage")
@@ -1013,6 +1047,25 @@ def main():
         '        text = normalizeAnnounceText(text)\n        if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)\n',
         '        text = normalizeAnnounceText(text)\n        local _extLowered = string.lower(text)\n        if string.find(_extLowered, "jumpscare concert", 1, true) then\n            return\n        end\n        if string.find(_extLowered, "lasts", 1, true) and string.find(_extLowered, "min", 1, true) then\n            return\n        end\n        if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)\n',
         label="drop-jumpscare-concert-external")
+    seg_d = rep(seg_d,
+        '    local function logMessage(arg, lower, sender)\n',
+        '    local _awaitToken = 0\n    local function armAwaitExpiry()\n        _awaitToken = _awaitToken + 1\n        local tok = _awaitToken\n        task.delay(20, function()\n            if tok == _awaitToken and seenCodes.awaitingAnswer then\n                seenCodes.awaitingAnswer = false\n                seenCodes.awaiting = false\n                seenCodes.pending = {}\n            end\n        end)\n    end\n    local function codeStepWords(text, maxWords, requireLetter)\n        local count = 0\n        for tok in string.gmatch(text, "%S+") do\n            count = count + 1\n            if count > maxWords then\n                return false\n            end\n            if not string.match(tok, "^[%w_%-]+$") then\n                return false\n            end\n            if requireLetter and not string.find(tok, "[A-Za-z]") then\n                return false\n            end\n        end\n        return count >= 1\n    end\n    local function logMessage(arg, lower, sender)\n',
+        label="await-expiry-and-stepwords-decl")
+
+    seg_d = rep(seg_d,
+        '            pushWords(cleaned, seenCodes.wordLimit)\n            return \n',
+        '            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then\n                pushWords(cleaned, seenCodes.wordLimit)\n            else\n                seenCodes.awaitingAnswer = true\n                armAwaitExpiry()\n                logLine("Trigger found! Waiting for answer...", Color3.fromRGB(255, 200, 100))\n            end\n            return \n',
+        label="trigger-branch-wordcap")
+
+    seg_d = rep(seg_d,
+        '                seenCodes.awaitingAnswer = true\n                return \n',
+        '                seenCodes.awaitingAnswer = true\n                armAwaitExpiry()\n                return \n',
+        label="trigger-only-arm-expiry")
+
+    seg_d = rep(seg_d,
+        '            pushWords(result, seenCodes.wordLimit)\n            return \n',
+        '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) then\n                armAwaitExpiry()\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
+        label="awaiting-step-guard")
     seg_d = rep(seg_d,
         "or string.match(nextChar, \"%d\") then\n",
         "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",
