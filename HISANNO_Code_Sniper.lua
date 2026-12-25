@@ -329,7 +329,7 @@ local function humanTypeIntoBox(box, code)
     end
     _humanTypeToken = _humanTypeToken + 1
     local myToken = _humanTypeToken
-    task.wait(0.03 + math.random() * 0.05)
+    task.wait(0.01 + math.random() * 0.02)
     if myToken ~= _humanTypeToken then
         return false
     end
@@ -343,7 +343,7 @@ local function humanTypeIntoBox(box, code)
     local typed = string.sub(code, 1, prefix)
     if prefix < #current then
         pcall(function() box.Text = typed end)
-        task.wait(0.03 + math.random() * 0.06)
+        task.wait(0.01 + math.random() * 0.02)
         if myToken ~= _humanTypeToken then
             return false
         end
@@ -351,18 +351,18 @@ local function humanTypeIntoBox(box, code)
     for i = prefix + 1, #code do
         typed = typed .. string.sub(code, i, i)
         pcall(function() box.Text = typed end)
-        task.wait(0.035 + math.random() * 0.065)
+        task.wait(0.012 + math.random() * 0.02)
         if myToken ~= _humanTypeToken then
             return false
         end
         if string.sub(code, i, i) == " " then
-            task.wait(0.05 + math.random() * 0.1)
+            task.wait(0.02 + math.random() * 0.03)
             if myToken ~= _humanTypeToken then
                 return false
             end
         end
     end
-    task.wait(0.05 + math.random() * 0.12)
+    task.wait(0.02 + math.random() * 0.04)
     return myToken == _humanTypeToken
 end
 
@@ -4168,7 +4168,7 @@ local fireFn = firesignal
                     return
                 end
                 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-                task.wait(0.05 + math.random() * 0.12)
+                task.wait(0.02 + math.random() * 0.04)
                 humanTypeIntoBox(text, val)
                 local function fn()
                     if fireFn then
