@@ -1028,6 +1028,15 @@ def main():
         '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n                if text then\n                    humanTypeIntoBox(text, arg)\n                end\n',
         label="humanized-livefill")
     seg_d = rep(seg_d,
+        '        if string.find(lowered, "rolled", 1, true) and (string.find(lowered, "brainrot", 1, true) or string.find(lowered, "1 in", 1, true) or string.find(lowered, "rolled a ", 1, true) or string.find(lowered, "rolled an ", 1, true)) then\n            return\n        end\n',
+        '        if string.find(lowered, "rolled", 1, true) and (string.find(lowered, "brainrot", 1, true) or string.find(lowered, "1 in", 1, true) or string.find(lowered, "rolled a ", 1, true) or string.find(lowered, "rolled an ", 1, true)) then\n            return\n        end\n        if string.find(lowered, "jumpscare concert", 1, true) then\n            return\n        end\n        if string.find(lowered, "lasts", 1, true) and string.find(lowered, "min", 1, true) then\n            return\n        end\n',
+        label="drop-jumpscare-concert-logmessage")
+
+    seg_d = rep(seg_d,
+        '        text = normalizeAnnounceText(text)\n        if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)\n',
+        '        text = normalizeAnnounceText(text)\n        local _extLowered = string.lower(text)\n        if string.find(_extLowered, "jumpscare concert", 1, true) then\n            return\n        end\n        if string.find(_extLowered, "lasts", 1, true) and string.find(_extLowered, "min", 1, true) then\n            return\n        end\n        if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)\n',
+        label="drop-jumpscare-concert-external")
+    seg_d = rep(seg_d,
         "or string.match(nextChar, \"%d\") then\n",
         "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",
         label="trigger-accept-nonascii")

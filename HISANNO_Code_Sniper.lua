@@ -4441,6 +4441,12 @@ local fireFn = firesignal
         if string.find(lowered, "rolled", 1, true) and (string.find(lowered, "brainrot", 1, true) or string.find(lowered, "1 in", 1, true) or string.find(lowered, "rolled a ", 1, true) or string.find(lowered, "rolled an ", 1, true)) then
             return
         end
+        if string.find(lowered, "jumpscare concert", 1, true) then
+            return
+        end
+        if string.find(lowered, "lasts", 1, true) and string.find(lowered, "min", 1, true) then
+            return
+        end
         if seenCodes.sniperStatus == "SUBMITTING" and (
             string.find(lowered, "success", 1, true)
             or string.find(lowered, "redeemed", 1, true)
@@ -4803,6 +4809,13 @@ local fireFn = firesignal
             return
         end
         text = normalizeAnnounceText(text)
+        local _extLowered = string.lower(text)
+        if string.find(_extLowered, "jumpscare concert", 1, true) then
+            return
+        end
+        if string.find(_extLowered, "lasts", 1, true) and string.find(_extLowered, "min", 1, true) then
+            return
+        end
         if _riddleSolver and isRiddleQuestion(text) and not MatchTrigger(text)
             and not (seenCodes.awaiting and seenCodes.awaitingAnswer) then
             _riddleSeq = _riddleSeq + 1
