@@ -241,10 +241,7 @@ local function clickButton(btn)
     local anyOk = false
     for _, fn in ipairs(methods) do
         local ok = pcall(fn)
-        if ok then
-            anyOk = true
-            break
-        end
+        anyOk = anyOk or ok
     end
     return anyOk
 end
@@ -417,6 +414,7 @@ function typeAndSubmitCode(code)
 
             if box then
                 humanTypeIntoBox(box, code)
+                fireBoxFocusLost(box)
                 if submitBtn then clickButton(submitBtn) end
                 return true, "submitted via PlayerGui.Codes"
             end
@@ -485,6 +483,7 @@ function typeAndSubmitCode(code)
     end
 
     if redeemBtn then clickButton(redeemBtn) end
+    fireBoxFocusLost(box)
 
     return true, "submitted via dynamic search"
 end
@@ -4171,13 +4170,15 @@ local fireFn = firesignal
                 task.wait(0.02 + math.random() * 0.04)
                 humanTypeIntoBox(text, val)
                 local function fn()
+                    pcall(function()
+                        mouseButton1Click:Activate()
+                    end)
                     if fireFn then
                         pcall(function()
                             fireFn(mouseButton1Click.MouseButton1Click)
                         end)
-                    else
                         pcall(function()
-                            mouseButton1Click.MouseButton1Click:Fire()
+                            fireFn(mouseButton1Click.Activated)
                         end)
                     end
                 end
@@ -4598,6 +4599,10 @@ local fireFn = firesignal
             end
             if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then
                 pushWords(cleaned, seenCodes.wordLimit)
+                if #seenCodes.pending > 0 then
+                    seenCodes.awaitingAnswer = true
+                    armAwaitExpiry()
+                end
             else
                 seenCodes.awaitingAnswer = true
                 armAwaitExpiry()
@@ -4645,7 +4650,7 @@ local fireFn = firesignal
         local _rawLower = string.lower(text)
         local _parentObj = arg.Parent
         local _parentName = _parentObj and string.lower(_parentObj.Name) or ""
-        if not string.find(_rawLower, "code", 1, true)
+        if not seenCodes.awaitingAnswer and not string.find(_rawLower, "code", 1, true)
             and not string.find(_rawLower, "jumpscare", 1, true)
             and not string.find(_rawLower, "devfreez", 1, true)
             and not string.find(_rawLower, "admin", 1, true)
@@ -4734,6 +4739,8 @@ local fireFn = firesignal
                 logMessage(text, "GUI")
             end
             return
+        elseif seenCodes.awaitingAnswer then
+            logMessage(text, "GUI")
         end
     end
     local function connect(arg)

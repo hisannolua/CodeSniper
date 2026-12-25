@@ -208,10 +208,6 @@ def main():
         'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    task.wait(0.01 + math.random() * 0.02)\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        task.wait(0.01 + math.random() * 0.02)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    for i = prefix + 1, #code do\n        typed = typed .. string.sub(code, i, i)\n        pcall(function() box.Text = typed end)\n        task.wait(0.012 + math.random() * 0.02)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        if string.sub(code, i, i) == " " then\n            task.wait(0.02 + math.random() * 0.03)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n        end\n    end\n    task.wait(0.02 + math.random() * 0.04)\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
         label="human-typing-helper")
 
-    seg_a = rep(seg_a,
-        '    local anyOk = false\n    for _, fn in ipairs(methods) do\n        local ok = pcall(fn)\n        anyOk = anyOk or ok\n    end\n    return anyOk',
-        '    local anyOk = false\n    for _, fn in ipairs(methods) do\n        local ok = pcall(fn)\n        if ok then\n            anyOk = true\n            break\n        end\n    end\n    return anyOk',
-        label="clickbutton-first-success")
 
     seg_a = rep(seg_a,
         '            if box then\n                pcall(function() box.Text = code end)\n                task.wait(SUBMIT_DELAY)\n                if submitBtn then clickButton(submitBtn) end\n                fireBoxFocusLost(box)\n                return true, "submitted via PlayerGui.Codes"\n            end',
@@ -222,11 +218,12 @@ def main():
         '    pcall(function() box.Text = code end)\n    task.wait(SUBMIT_DELAY)',
         '    humanTypeIntoBox(box, code)',
         label="human-type-strategy2")
-
     seg_a = rep(seg_a,
-        '    if redeemBtn then clickButton(redeemBtn) end\n    fireBoxFocusLost(box)',
-        '    if redeemBtn then clickButton(redeemBtn) end',
-        label="no-fake-focuslost")
+        '            if box then\n                humanTypeIntoBox(box, code)\n                if submitBtn then clickButton(submitBtn) end\n',
+        '            if box then\n                humanTypeIntoBox(box, code)\n                fireBoxFocusLost(box)\n                if submitBtn then clickButton(submitBtn) end\n',
+        label="strategy1-focuslost")
+
+
 
 
 
@@ -1030,7 +1027,7 @@ def main():
 
     seg_d = rep(seg_d,
         '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                text.Text = val\n                if seenCodes.fast then\n                    task.wait(0.01) -- fast redeem delay\n                else\n                    task.wait(0.02) -- normal redeem delay (was 0.1s)\n                end\n                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                        pcall(function()\n                            fireFn(mouseButton1Click.Activated)\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait()\n                    end\n                else\n                    fn()\n                end\n                task.wait(0.02)\n                if text.Text == val then\n                    text.Text = ""\n                end\n',
-        '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                task.wait(0.02 + math.random() * 0.04)\n                humanTypeIntoBox(text, val)\n                local function fn()\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                    else\n                        pcall(function()\n                            mouseButton1Click.MouseButton1Click:Fire()\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait(0.15)\n                    end\n                else\n                    fn()\n                end\n',
+        '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                task.wait(0.02 + math.random() * 0.04)\n                humanTypeIntoBox(text, val)\n                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                        pcall(function()\n                            fireFn(mouseButton1Click.Activated)\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait(0.15)\n                    end\n                else\n                    fn()\n                end\n',
         label="humanized-sendchat")
 
     seg_d = rep(seg_d,
@@ -1066,6 +1063,19 @@ def main():
         '            pushWords(result, seenCodes.wordLimit)\n            return \n',
         '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) then\n                armAwaitExpiry()\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
         label="awaiting-step-guard")
+    seg_d = rep(seg_d,
+        '            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then\n                pushWords(cleaned, seenCodes.wordLimit)\n            else\n',
+        '            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then\n                pushWords(cleaned, seenCodes.wordLimit)\n                if #seenCodes.pending > 0 then\n                    seenCodes.awaitingAnswer = true\n                    armAwaitExpiry()\n                end\n            else\n',
+        label="trigger-partial-arm")
+
+    seg_d = rep(seg_d,
+        '        if not string.find(_rawLower, "code", 1, true)\n',
+        '        if not seenCodes.awaitingAnswer and not string.find(_rawLower, "code", 1, true)\n',
+        label="watchlabel-await-bypass")
+    seg_d = rep(seg_d,
+        '            if not flag then\n                logMessage(text, "GUI")\n            end\n            return\n        end\n    end\n',
+        '            if not flag then\n                logMessage(text, "GUI")\n            end\n            return\n        elseif seenCodes.awaitingAnswer then\n            logMessage(text, "GUI")\n        end\n    end\n',
+        label="watchlabel-await-forward")
     seg_d = rep(seg_d,
         "or string.match(nextChar, \"%d\") then\n",
         "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",
