@@ -5947,8 +5947,10 @@ local fireFn = firesignal
                 return 
             end
             local stepText = string.gsub(result, "[^%w%-%s]", " ")
-            if codeStepWords(stepText, 2, true) then
-                armAwaitExpiry()
+            if codeStepWords(stepText, 2, true) and (lowerText ~= "gui" or stepText == string.upper(stepText)) then
+                if lowerText ~= "gui" then
+                    armAwaitExpiry()
+                end
                 pushWords(stepText, seenCodes.wordLimit)
                 return
             end
@@ -6067,7 +6069,18 @@ local fireFn = firesignal
             end
             return
         elseif seenCodes.awaitingAnswer then
-            logMessage(text, "GUI")
+            local _anc = arg.Parent
+            local _ancOk = false
+            while _anc and not _ancOk do
+                local _an = string.lower(_anc.Name or "")
+                if string.find(_an, "announce", 1, true) or string.find(_an, "notif", 1, true) or string.find(_an, "banner", 1, true) or string.find(_an, "jumpscare", 1, true) or string.find(_an, "devfreez", 1, true) then
+                    _ancOk = true
+                end
+                _anc = _anc.Parent
+            end
+            if _ancOk then
+                logMessage(text, "GUI")
+            end
         end
     end
     local function connect(arg)

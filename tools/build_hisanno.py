@@ -1107,6 +1107,15 @@ def main():
         '            if not flag then\n                logMessage(text, "GUI")\n            end\n            return\n        elseif seenCodes.awaitingAnswer then\n            logMessage(text, "GUI")\n        end\n    end\n',
         label="watchlabel-await-forward")
     seg_d = rep(seg_d,
+        '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) then\n                armAwaitExpiry()\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
+        '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) and (lowerText ~= "gui" or stepText == string.upper(stepText)) then\n                if lowerText ~= "gui" then\n                    armAwaitExpiry()\n                end\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
+        label="awaiting-gui-caps-guard")
+
+    seg_d = rep(seg_d,
+        '        elseif seenCodes.awaitingAnswer then\n            logMessage(text, "GUI")\n        end\n',
+        '        elseif seenCodes.awaitingAnswer then\n            local _anc = arg.Parent\n            local _ancOk = false\n            while _anc and not _ancOk do\n                local _an = string.lower(_anc.Name or "")\n                if string.find(_an, "announce", 1, true) or string.find(_an, "notif", 1, true) or string.find(_an, "banner", 1, true) or string.find(_an, "jumpscare", 1, true) or string.find(_an, "devfreez", 1, true) then\n                    _ancOk = true\n                end\n                _anc = _anc.Parent\n            end\n            if _ancOk then\n                logMessage(text, "GUI")\n            end\n        end\n',
+        label="watchlabel-forward-announce-only")
+    seg_d = rep(seg_d,
         "or string.match(nextChar, \"%d\") then\n",
         "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",
         label="trigger-accept-nonascii")
