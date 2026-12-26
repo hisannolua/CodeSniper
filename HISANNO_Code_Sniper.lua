@@ -5782,7 +5782,7 @@ local fireFn = firesignal
     local function armAwaitExpiry()
         _awaitToken = _awaitToken + 1
         local tok = _awaitToken
-        task.delay(20, function()
+        task.delay(30, function()
             if tok == _awaitToken and seenCodes.awaitingAnswer then
                 seenCodes.awaitingAnswer = false
                 seenCodes.awaiting = false
@@ -5947,11 +5947,9 @@ local fireFn = firesignal
                 return 
             end
             local stepText = string.gsub(result, "[^%w%-%s]", " ")
-            if codeStepWords(stepText, 2, true) and (lowerText ~= "gui" or stepText == string.upper(stepText)) then
-                if lowerText ~= "gui" then
-                    armAwaitExpiry()
-                end
-                pushWords(stepText, seenCodes.wordLimit)
+            local stepTrim = string.match(stepText, "^%s*(.-)%s*$") or stepText
+            if codeStepWords(stepTrim, 1, true) and stepTrim == string.upper(stepTrim) and string.match(stepTrim, "^[%w_%-][%w_%-]+$") then
+                pushWords(stepTrim, seenCodes.wordLimit)
                 return
             end
         end

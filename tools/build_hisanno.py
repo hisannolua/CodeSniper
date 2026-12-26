@@ -1110,6 +1110,15 @@ def main():
         '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) then\n                armAwaitExpiry()\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
         '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) and (lowerText ~= "gui" or stepText == string.upper(stepText)) then\n                if lowerText ~= "gui" then\n                    armAwaitExpiry()\n                end\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
         label="awaiting-gui-caps-guard")
+    seg_d = rep(seg_d,
+        '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) and (lowerText ~= "gui" or stepText == string.upper(stepText)) then\n                if lowerText ~= "gui" then\n                    armAwaitExpiry()\n                end\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
+        '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            local stepTrim = string.match(stepText, "^%s*(.-)%s*$") or stepText\n            if codeStepWords(stepTrim, 1, true) and stepTrim == string.upper(stepTrim) and string.match(stepTrim, "^[%w_%-][%w_%-]+$") then\n                pushWords(stepTrim, seenCodes.wordLimit)\n                return\n            end\n',
+        label="awaiting-step-strict")
+
+    seg_d = rep(seg_d,
+        '        task.delay(20, function()\n',
+        '        task.delay(30, function()\n',
+        label="awaiting-expiry-30s")
 
     seg_d = rep(seg_d,
         '        elseif seenCodes.awaitingAnswer then\n            logMessage(text, "GUI")\n        end\n',
