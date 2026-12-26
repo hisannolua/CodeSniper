@@ -1123,6 +1123,15 @@ def main():
         '                humanTypeIntoBox(text, val)\n',
         '                local typedOk = humanTypeIntoBox(text, val)\n                if not typedOk then\n                    local okFb, msgFb = typeAndSubmitCode(val)\n                    if okFb then\n                        setSniperResult(true, val)\n                    else\n                        setSniperResult(false, "UI NOT FOUND")\n                        logLine("Failed to Redeem Code : " .. val .. " (UI Not Found: " .. tostring(msgFb) .. ")", Color3.fromRGB(255, 100, 100))\n                    end\n                    return\n                end\n',
         label="sendchat-typed-fallback")
+    seg_d = rep(seg_d,
+        '            if codeStepWords(stepTrim, 1, true) and caseOk and string.match(stepTrim, "^[%w_%-][%w_%-][%w_%-]+$") then\n',
+        '            if codeStepWords(stepTrim, 1, true) and caseOk then\n',
+        label="awaiting-step-no-length-rule")
+
+    seg_d = rep(seg_d,
+        '                local visible = flag:FindFirstChild("Codes")\n                if visible and visible:IsA("GuiObject") then\n                    visible.Visible = true\n                end\n                local redeemFolder = visible and visible:FindFirstChild("CodeRedeem")\n                local text = redeemFolder and redeemFolder:FindFirstChild("TextBox")\n                local mouseButton1Click = visible and visible:FindFirstChild("Confirm")\n',
+        '                local visible = flag:FindFirstChild("Codes") or flag\n                if visible:IsA("GuiObject") then\n                    visible.Visible = true\n                end\n                local redeemFolder = visible:FindFirstChild("CodeRedeem") or flag:FindFirstChild("CodeRedeem")\n                local text = (redeemFolder and redeemFolder:FindFirstChild("TextBox")) or visible:FindFirstChild("TextBox", true) or flag:FindFirstChild("TextBox", true)\n                local mouseButton1Click = (redeemFolder and redeemFolder:FindFirstChild("Confirm")) or visible:FindFirstChild("Confirm", true) or flag:FindFirstChild("Confirm", true)\n',
+        label="sendchat-tolerant-ui-search")
 
     seg_d = rep(seg_d,
         '                        task.wait(0.15)\n',

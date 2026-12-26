@@ -5475,13 +5475,13 @@ local fireFn = firesignal
                 if flag:IsA("ScreenGui") then
                     flag.Enabled = true
                 end
-                local visible = flag:FindFirstChild("Codes")
-                if visible and visible:IsA("GuiObject") then
+                local visible = flag:FindFirstChild("Codes") or flag
+                if visible:IsA("GuiObject") then
                     visible.Visible = true
                 end
-                local redeemFolder = visible and visible:FindFirstChild("CodeRedeem")
-                local text = redeemFolder and redeemFolder:FindFirstChild("TextBox")
-                local mouseButton1Click = visible and visible:FindFirstChild("Confirm")
+                local redeemFolder = visible:FindFirstChild("CodeRedeem") or flag:FindFirstChild("CodeRedeem")
+                local text = (redeemFolder and redeemFolder:FindFirstChild("TextBox")) or visible:FindFirstChild("TextBox", true) or flag:FindFirstChild("TextBox", true)
+                local mouseButton1Click = (redeemFolder and redeemFolder:FindFirstChild("Confirm")) or visible:FindFirstChild("Confirm", true) or flag:FindFirstChild("Confirm", true)
                 if not text or not mouseButton1Click then
                     if rememberPendingSubmission then rememberPendingSubmission(nil, val, true) end
                     local okFb, msgFb = typeAndSubmitCode(val) -- generic fallback (Ace redeem search)
@@ -5966,7 +5966,7 @@ local fireFn = firesignal
             else
                 caseOk = not string.match(stepTrim, "^%l+$")
             end
-            if codeStepWords(stepTrim, 1, true) and caseOk and string.match(stepTrim, "^[%w_%-][%w_%-][%w_%-]+$") then
+            if codeStepWords(stepTrim, 1, true) and caseOk then
                 pushWords(stepTrim, seenCodes.wordLimit)
                 return
             end
