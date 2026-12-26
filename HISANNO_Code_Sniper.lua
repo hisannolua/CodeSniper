@@ -30,6 +30,7 @@ local savedConfig = {
     retypeInvalid = false,
     riddleSolver = false,
     spamSubmit = false,
+    insertMode = true,
     fastRedeem = true,
     logAll = true,
 }
@@ -49,6 +50,7 @@ pcall(function()
             if type(decoded.spamSubmit) == "boolean" then savedConfig.spamSubmit = decoded.spamSubmit end
             if type(decoded.fastRedeem) == "boolean" then savedConfig.fastRedeem = decoded.fastRedeem end
             if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end
+            if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end
         end
         end
     end
@@ -66,6 +68,7 @@ local function saveConfig()
             spamSubmit = savedConfig.spamSubmit,
             fastRedeem = savedConfig.fastRedeem,
             logAll = savedConfig.logAll,
+            insertMode = savedConfig.insertMode,
         }))
     end)
 end
@@ -75,6 +78,7 @@ local _enabled              = savedConfig.codeSniper
 local _focused              = nil
 local _lastBox              = nil
 local _autoAccept           = savedConfig.autoSubmit
+local _insertMode           = savedConfig.insertMode ~= false
 local _submitAfter          = savedConfig.submitAfter
 local _lastWatchedBox       = nil
 local _boxTextConn          = nil
@@ -345,15 +349,30 @@ local function humanTypeIntoBox(box, code)
             return false
         end
     end
+    local typeUntil = #code
+    if _insertMode then
+        local firstSpace = string.find(code, " ", 1, true)
+        if firstSpace then
+            typeUntil = firstSpace - 1
+        end
+    end
     local i = prefix + 1
-    while i <= #code do
-        typed = string.sub(code, 1, math.min(i + 2, #code))
+    while i <= typeUntil do
+        typed = string.sub(code, 1, math.min(i + 2, typeUntil))
         pcall(function() box.Text = typed end)
         task.wait(0.001 + math.random() * 0.002)
         if myToken ~= _humanTypeToken then
             return false
         end
         i = i + 3
+    end
+    if _insertMode and typeUntil < #code then
+        task.wait(0.001 + math.random() * 0.002)
+        if myToken ~= _humanTypeToken then
+            return false
+        end
+        typed = code
+        pcall(function() box.Text = typed end)
     end
     task.wait(0.002 + math.random() * 0.004)
     return myToken == _humanTypeToken
@@ -563,7 +582,7 @@ if not pcall(function() GUI.Parent = game.CoreGui end) then GUI.Parent = playerG
 
 local Window = Instance.new("Frame")
 Window.Name = "Window"
-Window.Size = UDim2.fromOffset(310, 406)
+Window.Size = UDim2.fromOffset(310, 450)
 Window.AnchorPoint = Vector2.new(1, 0)
 Window.Position = UDim2.new(1, -8, 0, 8)
 Window.BackgroundColor3 = COLORS.Window
@@ -731,7 +750,7 @@ local function toggleAutoWrite()
     if ConsoleOutput then
         if autoWriteEnabled then
             ConsoleOutput.Text = '<font color="' .. CONSOLE_COLORS.Amber .. '">&gt;</font> <font color="' .. CONSOLE_COLORS.Dim .. '">scanning for codes...</font>'
-            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid"}) do
+            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid", "Insert rest"}) do
                 if featureStates[featureName] then appendConsoleStatus(featureName, true) end
             end
         else
@@ -755,7 +774,7 @@ HeaderAccent.Parent = Header
 
 local Settings = Instance.new("Frame")
 Settings.Name = "Settings"
-Settings.Size = UDim2.new(1, 0, 0, 192)
+Settings.Size = UDim2.new(1, 0, 0, 236)
 Settings.Position = UDim2.fromOffset(0, 65)
 Settings.BackgroundTransparency = 1
 Settings.ZIndex = 3
@@ -915,6 +934,14 @@ local RetypeState = makeStateButton(RetypeCard, _retypeInvalid, "Retype invalid"
 end)
 RetypeState.Position = UDim2.new(1, -50, 0.5, -10)
 
+local InsertCard = makeCard("InsertRest", UDim2.fromOffset(17, 191), UDim2.fromOffset(276, 38))
+makeLabel(InsertCard, "Title", "Insert rest (fast)", UDim2.new(1, -65, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
+makeStateButton(InsertCard, _insertMode, "Insert rest", function(state)
+    _insertMode = state
+    savedConfig.insertMode = state
+    saveConfig()
+end)
+
 local TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))
 makeLabel(TestCard, "Title", "Self-test (fake announcements)", UDim2.new(0, 190, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
 local TestButton = Instance.new("TextButton")
@@ -944,7 +971,7 @@ TestButton.Activated:Connect(onTestButton)
 Console = Instance.new("ScrollingFrame")
 Console.Name = "Console"
 Console.Size = UDim2.new(1, -34, 0, 127)
-Console.Position = UDim2.fromOffset(17, 254)
+Console.Position = UDim2.fromOffset(17, 298)
 Console.BackgroundColor3 = COLORS.Log
 Console.BorderSizePixel = 0
 Console.ClipsDescendants = true
@@ -5532,11 +5559,13 @@ local fireFn = firesignal
         end)
     end
     local _pushSubmitToken = 0
+    local _skipAfterStep = false
     local function pushWords(arg, limit)
         for key in string.gmatch(arg, "%S+") do
             if #key >= 1 and string.match(key, "^[%w_%-]+$") then
                 table.insert(seenCodes.pending, key)
                 _pushSubmitToken = _pushSubmitToken + 1
+                _skipAfterStep = false
                 seenCodes.lastSteps = {}
                 for index, word in ipairs(seenCodes.pending) do
                     seenCodes.lastSteps[index] = word
@@ -5557,13 +5586,23 @@ local fireFn = firesignal
         if #seenCodes.pending > 0 and seenCodes.awaiting then
             local token = _pushSubmitToken
             local snapshot = table.concat(seenCodes.pending, " ")
-            task.delay(4, function()
+            local function submitSnapshot(extra)
                 if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
+                    if not extra and _skipAfterStep and #seenCodes.pending < limit then
+                        _skipAfterStep = false
+                        task.delay(3, function()
+                            submitSnapshot(true)
+                        end)
+                        return
+                    end
                     seenCodes.pending = {}
                     seenCodes.awaiting = false
                     seenCodes.awaitingAnswer = false
                     sendChat(snapshot)
                 end
+            end
+            task.delay(4, function()
+                submitSnapshot(false)
             end)
         end
     end
@@ -5966,6 +6005,7 @@ local fireFn = firesignal
                 pushWords(stepTrim, seenCodes.wordLimit)
                 return
             end
+            _skipAfterStep = true
             logLine("[skip " .. lowerText .. "] " .. string.sub(tostring(result), 1, 60), Color3.fromRGB(130, 130, 130))
         end
         if MentionTrigger(result) and seenCodes.logAll then

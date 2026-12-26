@@ -231,11 +231,31 @@ def main():
     assert n05 == 3, f"task.wait(0.05) count {n05}"
     seg_a = seg_a.replace("task.wait(0.05)", "task.wait(SUBMIT_DELAY)")
     seg_a = rep(seg_a, "task.wait(0.2)", "task.wait(0.05)", label="strategy2-open-wait")
+    seg_a = rep(seg_a,
+        '    spamSubmit = false,\n',
+        '    spamSubmit = false,\n    insertMode = true,\n',
+        label="insertmode-config-default")
+
+    seg_a = rep(seg_a,
+        '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n',
+        '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n            if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end\n',
+        label="insertmode-config-load")
+
+    seg_a = rep(seg_a,
+        '            logAll = savedConfig.logAll,\n',
+        '            logAll = savedConfig.logAll,\n            insertMode = savedConfig.insertMode,\n',
+        label="insertmode-config-save")
+
+    seg_a = rep(seg_a,
+        'local _autoAccept           = savedConfig.autoSubmit\n',
+        'local _autoAccept           = savedConfig.autoSubmit\nlocal _insertMode           = savedConfig.insertMode ~= false\n',
+        label="insertmode-state-var")
+
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
         'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function()\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\n\nfunction typeAndSubmitCode(code)',
         label="anti-kick-hook")
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
-        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    task.wait(0.001 + math.random() * 0.002)\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local i = prefix + 1\n    while i <= #code do\n        typed = string.sub(code, 1, math.min(i + 2, #code))\n        pcall(function() box.Text = typed end)\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + 3\n    end\n    task.wait(0.002 + math.random() * 0.004)\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
+        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    task.wait(0.001 + math.random() * 0.002)\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local typeUntil = #code\n    if _insertMode then\n        local firstSpace = string.find(code, " ", 1, true)\n        if firstSpace then\n            typeUntil = firstSpace - 1\n        end\n    end\n    local i = prefix + 1\n    while i <= typeUntil do\n        typed = string.sub(code, 1, math.min(i + 2, typeUntil))\n        pcall(function() box.Text = typed end)\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + 3\n    end\n    if _insertMode and typeUntil < #code then\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        typed = code\n        pcall(function() box.Text = typed end)\n    end\n    task.wait(0.002 + math.random() * 0.004)\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
         label="human-typing-helper")
 
 
@@ -317,6 +337,26 @@ def main():
         "    end)",
         "    button.Activated:Connect(toggleState)",
         label="state-button-single-binding")
+    seg_gui = rep(seg_gui,
+        '            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid"}) do\n',
+        '            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid", "Insert rest"}) do\n',
+        label="insertmode-feature-list")
+
+    seg_gui = rep(seg_gui,
+        'Settings.Size = UDim2.new(1, 0, 0, 192)\n',
+        'Settings.Size = UDim2.new(1, 0, 0, 236)\n',
+        label="settings-height-extend")
+
+    seg_gui = rep(seg_gui,
+        'Console.Position = UDim2.fromOffset(17, 254)\n',
+        'Console.Position = UDim2.fromOffset(17, 298)\n',
+        label="console-position-shift")
+
+    seg_gui = rep(seg_gui,
+        'Window.Size = UDim2.fromOffset(310, 406)\n',
+        'Window.Size = UDim2.fromOffset(310, 450)\n',
+        label="window-height-extend")
+
 
     seg_gui = rep(seg_gui, "if tick() - lastSubToggle < 0.15 then return end",
                   "if tick() - lastSubToggle < 0.35 then return end", label="state-button-debounce")
@@ -420,6 +460,11 @@ def main():
         'end\n'
         'TestButton.Activated:Connect(onTestButton)',
         label="testcard")
+    seg_gui = rep(seg_gui,
+        'local TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))\n',
+        'local InsertCard = makeCard("InsertRest", UDim2.fromOffset(17, 191), UDim2.fromOffset(276, 38))\nmakeLabel(InsertCard, "Title", "Insert rest (fast)", UDim2.new(1, -65, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)\nmakeStateButton(InsertCard, _insertMode, "Insert rest", function(state)\n    _insertMode = state\n    savedConfig.insertMode = state\n    saveConfig()\nend)\n\nlocal TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))\n',
+        label="insertmode-card")
+
 
     # ================================================================ SEG B
     seg_b = "\n".join(ace_lines[939:964])  # col3ToRich, setStatus, flashCode
@@ -1131,6 +1176,11 @@ def main():
         '            if codeStepWords(stepTrim, 1, true) and caseOk then\n                pushWords(stepTrim, seenCodes.wordLimit)\n                return\n            end\n        end\n',
         '            if codeStepWords(stepTrim, 1, true) and caseOk then\n                pushWords(stepTrim, seenCodes.wordLimit)\n                return\n            end\n            logLine("[skip " .. lowerText .. "] " .. string.sub(tostring(result), 1, 60), Color3.fromRGB(130, 130, 130))\n        end\n',
         label="awaiting-skip-diagnostic")
+    seg_d = rep(seg_d,
+        '            logLine("[skip " .. lowerText .. "] " .. string.sub(tostring(result), 1, 60), Color3.fromRGB(130, 130, 130))\n',
+        '            _skipAfterStep = true\n            logLine("[skip " .. lowerText .. "] " .. string.sub(tostring(result), 1, 60), Color3.fromRGB(130, 130, 130))\n',
+        label="skipafterstep-set")
+
 
     seg_d = rep(seg_d,
         '                local visible = flag:FindFirstChild("Codes")\n                if visible and visible:IsA("GuiObject") then\n                    visible.Visible = true\n                end\n                local redeemFolder = visible and visible:FindFirstChild("CodeRedeem")\n                local text = redeemFolder and redeemFolder:FindFirstChild("TextBox")\n                local mouseButton1Click = visible and visible:FindFirstChild("Confirm")\n',
@@ -1231,6 +1281,21 @@ def main():
         "        end\n"
         "    end\n",
         label="pushwords-autosubmit")
+    seg_d = rep(seg_d,
+        '    local _pushSubmitToken = 0\n    local function pushWords(arg, limit)\n',
+        '    local _pushSubmitToken = 0\n    local _skipAfterStep = false\n    local function pushWords(arg, limit)\n',
+        label="skipafterstep-decl")
+
+    seg_d = rep(seg_d,
+        '                _pushSubmitToken = _pushSubmitToken + 1\n',
+        '                _pushSubmitToken = _pushSubmitToken + 1\n                _skipAfterStep = false\n',
+        label="skipafterstep-clear")
+
+    seg_d = rep(seg_d,
+        '            task.delay(4, function()\n                if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then\n                    seenCodes.pending = {}\n                    seenCodes.awaiting = false\n                    seenCodes.awaitingAnswer = false\n                    sendChat(snapshot)\n                end\n            end)\n',
+        '            local function submitSnapshot(extra)\n                if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then\n                    if not extra and _skipAfterStep and #seenCodes.pending < limit then\n                        _skipAfterStep = false\n                        task.delay(3, function()\n                            submitSnapshot(true)\n                        end)\n                        return\n                    end\n                    seenCodes.pending = {}\n                    seenCodes.awaiting = false\n                    seenCodes.awaitingAnswer = false\n                    sendChat(snapshot)\n                end\n            end\n            task.delay(4, function()\n                submitSnapshot(false)\n            end)\n',
+        label="pushwords-timer-skip-extend")
+
 
     # --- self-test via ONLY fake game announcements through the game's own
     # NotificationController RemoteEvent. No own GUI/banner/labels at all.
