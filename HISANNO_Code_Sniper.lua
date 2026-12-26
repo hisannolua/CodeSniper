@@ -5495,7 +5495,17 @@ local fireFn = firesignal
                 end
                 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
                 task.wait(0.003 + math.random() * 0.006)
-                humanTypeIntoBox(text, val)
+                local typedOk = humanTypeIntoBox(text, val)
+                if not typedOk then
+                    local okFb, msgFb = typeAndSubmitCode(val)
+                    if okFb then
+                        setSniperResult(true, val)
+                    else
+                        setSniperResult(false, "UI NOT FOUND")
+                        logLine("Failed to Redeem Code : " .. val .. " (UI Not Found: " .. tostring(msgFb) .. ")", Color3.fromRGB(255, 100, 100))
+                    end
+                    return
+                end
                 local function fn()
                     pcall(function()
                         mouseButton1Click:Activate()
@@ -5512,7 +5522,7 @@ local fireFn = firesignal
                 if seenCodes.spam then
                     for val = 1, 20 do
                         fn()
-                        task.wait(0.15)
+                        task.wait(0.03)
                     end
                 else
                     fn()
@@ -5948,7 +5958,15 @@ local fireFn = firesignal
             end
             local stepText = string.gsub(result, "[^%w%-%s]", " ")
             local stepTrim = string.match(stepText, "^%s*(.-)%s*$") or stepText
-            if codeStepWords(stepTrim, 1, true) and stepTrim == string.upper(stepTrim) and string.match(stepTrim, "^[%w_%-][%w_%-]+$") then
+            local caseOk = false
+            if typeof(sender) == "table" then
+                caseOk = true
+            elseif lowerText == "gui" then
+                caseOk = stepTrim == string.upper(stepTrim)
+            else
+                caseOk = not string.match(stepTrim, "^%l+$")
+            end
+            if codeStepWords(stepTrim, 1, true) and caseOk and string.match(stepTrim, "^[%w_%-][%w_%-][%w_%-]+$") then
                 pushWords(stepTrim, seenCodes.wordLimit)
                 return
             end

@@ -1114,6 +1114,20 @@ def main():
         '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            if codeStepWords(stepText, 2, true) and (lowerText ~= "gui" or stepText == string.upper(stepText)) then\n                if lowerText ~= "gui" then\n                    armAwaitExpiry()\n                end\n                pushWords(stepText, seenCodes.wordLimit)\n                return\n            end\n',
         '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            local stepTrim = string.match(stepText, "^%s*(.-)%s*$") or stepText\n            if codeStepWords(stepTrim, 1, true) and stepTrim == string.upper(stepTrim) and string.match(stepTrim, "^[%w_%-][%w_%-]+$") then\n                pushWords(stepTrim, seenCodes.wordLimit)\n                return\n            end\n',
         label="awaiting-step-strict")
+    seg_d = rep(seg_d,
+        '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            local stepTrim = string.match(stepText, "^%s*(.-)%s*$") or stepText\n            if codeStepWords(stepTrim, 1, true) and stepTrim == string.upper(stepTrim) and string.match(stepTrim, "^[%w_%-][%w_%-]+$") then\n                pushWords(stepTrim, seenCodes.wordLimit)\n                return\n            end\n',
+        '            local stepText = string.gsub(result, "[^%w%-%s]", " ")\n            local stepTrim = string.match(stepText, "^%s*(.-)%s*$") or stepText\n            local caseOk = false\n            if typeof(sender) == "table" then\n                caseOk = true\n            elseif lowerText == "gui" then\n                caseOk = stepTrim == string.upper(stepTrim)\n            else\n                caseOk = not string.match(stepTrim, "^%l+$")\n            end\n            if codeStepWords(stepTrim, 1, true) and caseOk and string.match(stepTrim, "^[%w_%-][%w_%-][%w_%-]+$") then\n                pushWords(stepTrim, seenCodes.wordLimit)\n                return\n            end\n',
+        label="awaiting-step-case-by-source")
+
+    seg_d = rep(seg_d,
+        '                humanTypeIntoBox(text, val)\n',
+        '                local typedOk = humanTypeIntoBox(text, val)\n                if not typedOk then\n                    local okFb, msgFb = typeAndSubmitCode(val)\n                    if okFb then\n                        setSniperResult(true, val)\n                    else\n                        setSniperResult(false, "UI NOT FOUND")\n                        logLine("Failed to Redeem Code : " .. val .. " (UI Not Found: " .. tostring(msgFb) .. ")", Color3.fromRGB(255, 100, 100))\n                    end\n                    return\n                end\n',
+        label="sendchat-typed-fallback")
+
+    seg_d = rep(seg_d,
+        '                        task.wait(0.15)\n',
+        '                        task.wait(0.03)\n',
+        label="spam-interval-fast")
 
     seg_d = rep(seg_d,
         '        task.delay(20, function()\n',
