@@ -326,7 +326,7 @@ local function humanTypeIntoBox(box, code)
     end
     _humanTypeToken = _humanTypeToken + 1
     local myToken = _humanTypeToken
-    task.wait(0.002 + math.random() * 0.004)
+    task.wait(0.001 + math.random() * 0.002)
     if myToken ~= _humanTypeToken then
         return false
     end
@@ -340,7 +340,7 @@ local function humanTypeIntoBox(box, code)
     local typed = string.sub(code, 1, prefix)
     if prefix < #current then
         pcall(function() box.Text = typed end)
-        task.wait(0.002 + math.random() * 0.004)
+        task.wait(0.001 + math.random() * 0.002)
         if myToken ~= _humanTypeToken then
             return false
         end
@@ -348,18 +348,18 @@ local function humanTypeIntoBox(box, code)
     for i = prefix + 1, #code do
         typed = typed .. string.sub(code, i, i)
         pcall(function() box.Text = typed end)
-        task.wait(0.003 + math.random() * 0.005)
+        task.wait(0.001 + math.random() * 0.002)
         if myToken ~= _humanTypeToken then
             return false
         end
         if string.sub(code, i, i) == " " then
-            task.wait(0.005 + math.random() * 0.008)
+            task.wait(0.002 + math.random() * 0.004)
             if myToken ~= _humanTypeToken then
                 return false
             end
         end
     end
-    task.wait(0.004 + math.random() * 0.008)
+    task.wait(0.002 + math.random() * 0.004)
     return myToken == _humanTypeToken
 end
 
@@ -5494,7 +5494,7 @@ local fireFn = firesignal
                     return
                 end
                 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-                task.wait(0.003 + math.random() * 0.006)
+                task.wait(0.001 + math.random() * 0.003)
                 local typedOk = humanTypeIntoBox(text, val)
                 if not typedOk then
                     local okFb, msgFb = typeAndSubmitCode(val)
@@ -5561,7 +5561,7 @@ local fireFn = firesignal
         if #seenCodes.pending > 0 and seenCodes.awaiting then
             local token = _pushSubmitToken
             local snapshot = table.concat(seenCodes.pending, " ")
-            task.delay(6, function()
+            task.delay(4, function()
                 if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
                     seenCodes.pending = {}
                     seenCodes.awaiting = false
