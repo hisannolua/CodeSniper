@@ -345,19 +345,15 @@ local function humanTypeIntoBox(box, code)
             return false
         end
     end
-    for i = prefix + 1, #code do
-        typed = typed .. string.sub(code, i, i)
+    local i = prefix + 1
+    while i <= #code do
+        typed = string.sub(code, 1, math.min(i + 2, #code))
         pcall(function() box.Text = typed end)
         task.wait(0.001 + math.random() * 0.002)
         if myToken ~= _humanTypeToken then
             return false
         end
-        if string.sub(code, i, i) == " " then
-            task.wait(0.002 + math.random() * 0.004)
-            if myToken ~= _humanTypeToken then
-                return false
-            end
-        end
+        i = i + 3
     end
     task.wait(0.002 + math.random() * 0.004)
     return myToken == _humanTypeToken
@@ -5970,6 +5966,7 @@ local fireFn = firesignal
                 pushWords(stepTrim, seenCodes.wordLimit)
                 return
             end
+            logLine("[skip " .. lowerText .. "] " .. string.sub(tostring(result), 1, 60), Color3.fromRGB(130, 130, 130))
         end
         if MentionTrigger(result) and seenCodes.logAll then
             logLine("[NO TRIGGER] " .. result, Color3.fromRGB(255, 170, 90))
