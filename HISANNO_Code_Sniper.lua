@@ -336,7 +336,9 @@ local function humanTypeIntoBox(box, code)
     end
     _humanTypeToken = _humanTypeToken + 1
     local myToken = _humanTypeToken
-    task.wait(0.001 + math.random() * 0.002)
+    if _inputMethod ~= "insert" then
+        task.wait(0.001 + math.random() * 0.002)
+    end
     if myToken ~= _humanTypeToken then
         return false
     end
@@ -355,7 +357,9 @@ local function humanTypeIntoBox(box, code)
     local typed = string.sub(code, 1, prefix)
     if prefix < #current then
         pcall(function() box.Text = typed end)
-        task.wait(0.001 + math.random() * 0.002)
+        if _inputMethod ~= "insert" then
+            task.wait(0.001 + math.random() * 0.002)
+        end
         if myToken ~= _humanTypeToken then
             return false
         end
@@ -383,7 +387,7 @@ local function humanTypeIntoBox(box, code)
         pcall(function() box.Text = typed end)
         if _inputMethod == "focused" then
             task.wait(0.025 + math.random() * 0.035)
-        else
+        elseif _inputMethod ~= "insert" then
             task.wait(0.001 + math.random() * 0.002)
         end
         if myToken ~= _humanTypeToken then
@@ -392,14 +396,15 @@ local function humanTypeIntoBox(box, code)
         i = i + chunkSize
     end
     if _inputMethod == "insert" and typeUntil < #code then
-        task.wait(0.001 + math.random() * 0.002)
         if myToken ~= _humanTypeToken then
             return false
         end
         typed = code
         pcall(function() box.Text = typed end)
     end
-    task.wait(0.002 + math.random() * 0.004)
+    if _inputMethod ~= "insert" then
+        task.wait(0.002 + math.random() * 0.004)
+    end
     return myToken == _humanTypeToken
 end
 
@@ -5621,7 +5626,9 @@ local fireFn = firesignal
                     return
                 end
                 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-                task.wait(0.001 + math.random() * 0.003)
+                if _inputMethod ~= "insert" then
+                    task.wait(0.001 + math.random() * 0.003)
+                end
                 local typedOk = humanTypeIntoBox(text, val)
                 if not typedOk then
                     local okFb, msgFb = typeAndSubmitCode(val)
