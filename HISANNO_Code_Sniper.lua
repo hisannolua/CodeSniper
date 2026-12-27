@@ -6092,7 +6092,7 @@ local function submitSnapshot(extra)
 if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
 if not extra and _skipAfterStep and #seenCodes.pending < limit then
 _skipAfterStep = false
-task.delay(3, function()
+task.delay(5, function()
 submitSnapshot(true)
 end)
 return
@@ -6103,7 +6103,7 @@ seenCodes.awaitingAnswer = false
 sendChat(snapshot)
 end
 end
-task.delay(4, function()
+task.delay(10, function()
 submitSnapshot(false)
 end)
 end
