@@ -88,7 +88,7 @@ local _insertMode           = savedConfig.insertMode ~= false
 local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
 local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}
 local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}
-local _ultraF = { On = false, Token = 0, Conns = {} }
+local _ultraF = { On = false, Token = 0, Conns = {}, DestroyClasses = { Decal = true, Texture = true, SurfaceAppearance = true, ParticleEmitter = true, Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Sound = true, BillboardGui = true, SurfaceGui = true, SpecialMesh = true, Mesh = true, Tool = true, Animation = true, Clouds = true, ForceField = true, Highlight = true, SelectionBox = true, SelectionSphere = true, ReflectionProbe = true, Atmosphere = true, Sky = true, BloomEffect = true, BlurEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, SpringConstraint = true, AlignPosition = true, AlignOrientation = true, RopeConstraint = true, RodConstraint = true, HingeConstraint = true, CylindricalConstraint = true, PrismaticConstraint = true, BallSocketConstraint = true, BodyVelocity = true, BodyGyro = true, BodyPosition = true, BodyForce = true, BodyAngularVelocity = true, VectorForce = true, LinearVelocity = true, AngularVelocity = true, Torque = true, Explosion = true, Shirt = true, Pants = true } }
 function _ultraF.IsProtected(inst)
 local char = nil
 pcall(function()
@@ -138,7 +138,7 @@ end
 if string.find(nm, "anim", 1, true) then
 return true
 end
-local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag", "scale"}
+local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag", "scale", "cutscene"}
 for _, pat in ipairs(pats) do
 if string.find(nm, pat, 1, true) then
 return true
@@ -187,14 +187,25 @@ end
 end
 end
 function _ultraF.ShouldDestroy(inst)
+local cls = inst.ClassName
+local byClass = _ultraF.DestroyClasses[cls]
+local byName = false
+if cls == "Model" or cls == "Part" or cls == "MeshPart" or cls == "Folder" or cls == "UnionOperation" then
+local nm = string.lower(inst.Name or "")
+if string.find(nm, "cutscene", 1, true) or string.find(nm, "particle", 1, true) or string.find(nm, "confetti", 1, true) or string.find(nm, "firework", 1, true) then
+byName = true
+end
+end
+if not byClass and not byName then
+return false
+end
 if _ultraF.IsProtected(inst) then
 return false
 end
 if _ultraF.AncestorNamed(inst, "HISANNOCodeSniperUI") then
 return false
 end
-local cls = inst.ClassName
-if cls == "BillboardGui" or cls == "SurfaceGui" then
+if byClass and (cls == "BillboardGui" or cls == "SurfaceGui") then
 local okDesc, desc = pcall(function() return inst:GetDescendants() end)
 if okDesc and desc then
 for _, d in ipairs(desc) do
@@ -205,14 +216,7 @@ end
 end
 end
 end
-if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or cls == "SpringConstraint" or cls == "AlignPosition" or cls == "AlignOrientation" or cls == "RopeConstraint" or cls == "RodConstraint" or cls == "HingeConstraint" or cls == "CylindricalConstraint" or cls == "PrismaticConstraint" or cls == "BallSocketConstraint" or cls == "BodyVelocity" or cls == "BodyGyro" or cls == "BodyPosition" or cls == "BodyForce" or cls == "BodyAngularVelocity" or cls == "VectorForce" or cls == "LinearVelocity" or cls == "AngularVelocity" or cls == "Torque" then
 return true
-end
-local nm = string.lower(inst.Name or "")
-if string.find(nm, "cutscene", 1, true) or string.find(nm, "particle", 1, true) then
-return true
-end
-return false
 end
 function _ultraF.SweepRoot(root)
 if not root then
@@ -321,9 +325,11 @@ if _ultraF.On and _ultraF.Token == myToken then
 if _ultraF.ShouldDestroy(inst) then
 pcall(function() inst:Destroy() end)
 else
+local icls = inst.ClassName
+if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" then
 pcall(function()
 _ultraF.FreezeInst(inst)
-if inst.ClassName == "MeshPart" then
+if icls == "MeshPart" then
 if Enum and Enum.CollisionFidelity and inst.CollisionFidelity ~= Enum.CollisionFidelity.Hull then
 inst.CollisionFidelity = Enum.CollisionFidelity.Hull
 end
@@ -332,6 +338,7 @@ inst.RenderFidelity = Enum.RenderFidelity.Performance
 end
 end
 end)
+end
 end
 end
 end)
@@ -346,7 +353,7 @@ watch(lp and lp:FindFirstChildOfClass("PlayerGui"))
 end)
 task.spawn(function()
 while _ultraF.On and _ultraF.Token == myToken do
-task.wait(3)
+task.wait(5)
 if _ultraF.On and _ultraF.Token == myToken then
 _ultraF.Sweep()
 end
