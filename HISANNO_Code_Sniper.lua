@@ -6862,6 +6862,29 @@ local fireFn = firesignal
                 end
                 return w
             end
+            local _homo = {A = "А", B = "В", C = "С", E = "Е", H = "Н", K = "К", M = "М", O = "О", P = "Р", T = "Т", X = "Х"}
+            local function obfuscateText(s, style)
+                if style == 2 then
+                    local out = {}
+                    for i = 1, #s do
+                        out[#out + 1] = string.sub(s, i, i)
+                    end
+                    return table.concat(out, " ")
+                end
+                local out = {}
+                for i = 1, #s do
+                    local ch = string.sub(s, i, i)
+                    local rep = ch
+                    if _homo[ch] and math.random() < 0.5 then
+                        rep = _homo[ch]
+                    end
+                    out[#out + 1] = rep
+                    if math.random() < 0.35 then
+                        out[#out + 1] = "​"
+                    end
+                end
+                return table.concat(out)
+            end
             local words = {}
             while #words < limit do
                 local w = randomWord()
@@ -6877,9 +6900,9 @@ local fireFn = firesignal
                 end
             end
             local expectedCode = table.concat(words, " ")
-            logLine("[self-test] fake GAME announcements: trigger + " .. tostring(limit) .. " word(s): " .. expectedCode, COLORS.Text)
+            logLine("[self-test] fake GAME announcements: trigger + " .. tostring(limit) .. " word(s) (obfuscated like real anti-cheat payloads): " .. expectedCode, COLORS.Text)
             logLine("[self-test] verifying intake -> collect -> submit automatically (root cause check, no need to wait for a real drop)", COLORS.Text)
-            if not fireTestNotifyRemote(remote, "USE CODE:") then
+            if not fireTestNotifyRemote(remote, obfuscateText("USE CODE:", 1)) then
                 logLine("[self-test] announcement remote found but cannot fire it (no firesignal/getconnections in this executor)", COLORS.Red)
                 _selfTestRunning = false
                 return
@@ -6904,7 +6927,7 @@ local fireFn = firesignal
                 if not seenCodes.enabled then
                     break
                 end
-                fireTestNotifyRemote(remote, word)
+                fireTestNotifyRemote(remote, obfuscateText(word, math.random(1, 2)))
                 task.wait(0.45)
                 pollOnce()
             end
