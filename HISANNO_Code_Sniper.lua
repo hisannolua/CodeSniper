@@ -124,10 +124,21 @@ return pc == "PlayerGui" or pc == "PlayerScripts" or pc == "Workspace" or pc == 
 end
 function _ultraF.IsAnimScript(o)
 local nm = string.lower(o.Name or "")
+if string.find(nm, "entry", 1, true) or string.find(nm, "board", 1, true) or string.find(nm, "leader", 1, true) then
+return false
+end
+local anc = o.Parent
+while anc ~= nil do
+local anm = string.lower(anc.Name or "")
+if string.find(anm, "liveboard", 1, true) or string.find(anm, "leaderboard", 1, true) then
+return false
+end
+anc = anc.Parent
+end
 if string.find(nm, "anim", 1, true) then
 return true
 end
-local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag"}
+local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag", "scale"}
 for _, pat in ipairs(pats) do
 if string.find(nm, pat, 1, true) then
 return true
@@ -194,7 +205,7 @@ end
 end
 end
 end
-if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or cls == "SpringConstraint" or cls == "AlignPosition" or cls == "AlignOrientation" or cls == "RopeConstraint" or cls == "RodConstraint" or cls == "HingeConstraint" or cls == "CylindricalConstraint" or cls == "PrismaticConstraint" or cls == "BallSocketConstraint" or cls == "BodyVelocity" or cls == "BodyGyro" or cls == "BodyPosition" or cls == "BodyForce" or cls == "BodyAngularVelocity" or cls == "VectorForce" or cls == "LinearVelocity" or cls == "AngularVelocity" or cls == "Torque" or cls == "UIGradient" or cls == "UIScale" or cls == "UIStroke" then
+if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or cls == "SpringConstraint" or cls == "AlignPosition" or cls == "AlignOrientation" or cls == "RopeConstraint" or cls == "RodConstraint" or cls == "HingeConstraint" or cls == "CylindricalConstraint" or cls == "PrismaticConstraint" or cls == "BallSocketConstraint" or cls == "BodyVelocity" or cls == "BodyGyro" or cls == "BodyPosition" or cls == "BodyForce" or cls == "BodyAngularVelocity" or cls == "VectorForce" or cls == "LinearVelocity" or cls == "AngularVelocity" or cls == "Torque" then
 return true
 end
 local nm = string.lower(inst.Name or "")
