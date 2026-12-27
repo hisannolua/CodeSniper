@@ -238,7 +238,7 @@ def main():
 
     seg_a = rep(seg_a,
         '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n',
-        '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n            if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end\n            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end\n',
+        '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n            if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end\n            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end\n',
         label="insertmode-config-load")
 
     seg_a = rep(seg_a,
@@ -248,14 +248,14 @@ def main():
 
     seg_a = rep(seg_a,
         'local _autoAccept           = savedConfig.autoSubmit\n',
-        'local _autoAccept           = savedConfig.autoSubmit\nlocal _insertMode           = savedConfig.insertMode ~= false\nlocal _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")\nlocal _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote"}\nlocal _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote"}\n',
+        'local _autoAccept           = savedConfig.autoSubmit\nlocal _insertMode           = savedConfig.insertMode ~= false\nlocal _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")\nlocal _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo"}\nlocal _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01"}\n',
         label="insertmode-state-var")
 
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
         'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function()\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\n\nfunction typeAndSubmitCode(code)',
         label="anti-kick-hook")
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
-        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    task.wait(0.001 + math.random() * 0.002)\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local chunkSize = 3\n    local typeUntil = #code\n    if _inputMethod == "insert" then\n        local firstSpace = string.find(code, " ", 1, true)\n        if firstSpace then\n            typeUntil = firstSpace - 1\n        end\n    elseif _inputMethod == "perchar" or _inputMethod == "focused" then\n        chunkSize = 1\n    end\n    if _inputMethod == "focused" then\n        pcall(function() box:CaptureFocus() end)\n        task.wait(0.05 + math.random() * 0.1)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local i = prefix + 1\n    while i <= typeUntil do\n        typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))\n        pcall(function() box.Text = typed end)\n        if _inputMethod == "focused" then\n            task.wait(0.025 + math.random() * 0.035)\n        else\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + chunkSize\n    end\n    if _inputMethod == "insert" and typeUntil < #code then\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        typed = code\n        pcall(function() box.Text = typed end)\n    end\n    task.wait(0.002 + math.random() * 0.004)\n    return myToken == _humanTypeToken\nend\n\nlocal _redeemRemote = nil\nlocal function _tryRemoteRedeem(code)\n    if not _redeemRemote then\n        local rs = ReplicatedStorage\n        if not rs then\n            local okRs, gotRs = pcall(function() return game:GetService("ReplicatedStorage") end)\n            if okRs then\n                rs = gotRs\n            end\n        end\n        if rs then\n            local packages = rs:FindFirstChild("Packages")\n            local net = packages and packages:FindFirstChild("Net")\n            _redeemRemote = (net and net:FindFirstChild("RF_RedeemCode")) or (packages and packages:FindFirstChild("RF_RedeemCode", true)) or rs:FindFirstChild("RF_RedeemCode", true)\n        end\n    end\n    if not _redeemRemote then\n        return false, "RF_RedeemCode not found"\n    end\n    local okCall, res = pcall(function() return _redeemRemote:InvokeServer(code) end)\n    if not okCall then\n        _redeemRemote = nil\n        return false, tostring(res)\n    end\n    if res == false then\n        return false, "remote returned false"\n    end\n    return true, res\nend\n\nfunction typeAndSubmitCode(code)',
+        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    task.wait(0.001 + math.random() * 0.002)\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    if _inputMethod == "turbo" then\n        pcall(function() box.Text = code end)\n        task.wait(0.001 + math.random() * 0.002)\n        return myToken == _humanTypeToken\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local chunkSize = 3\n    local typeUntil = #code\n    if _inputMethod == "insert" then\n        local firstSpace = string.find(code, " ", 1, true)\n        if firstSpace then\n            typeUntil = firstSpace - 1\n        end\n    elseif _inputMethod == "perchar" or _inputMethod == "focused" then\n        chunkSize = 1\n    end\n    if _inputMethod == "focused" then\n        pcall(function() box:CaptureFocus() end)\n        task.wait(0.05 + math.random() * 0.1)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local i = prefix + 1\n    while i <= typeUntil do\n        typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))\n        pcall(function() box.Text = typed end)\n        if _inputMethod == "focused" then\n            task.wait(0.025 + math.random() * 0.035)\n        else\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + chunkSize\n    end\n    if _inputMethod == "insert" and typeUntil < #code then\n        task.wait(0.001 + math.random() * 0.002)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        typed = code\n        pcall(function() box.Text = typed end)\n    end\n    task.wait(0.002 + math.random() * 0.004)\n    return myToken == _humanTypeToken\nend\n\nlocal _redeemRemote = nil\nlocal function _tryRemoteRedeem(code)\n    if not _redeemRemote then\n        local rs = ReplicatedStorage\n        if not rs then\n            local okRs, gotRs = pcall(function() return game:GetService("ReplicatedStorage") end)\n            if okRs then\n                rs = gotRs\n            end\n        end\n        if rs then\n            local packages = rs:FindFirstChild("Packages")\n            local net = packages and packages:FindFirstChild("Net")\n            _redeemRemote = (net and net:FindFirstChild("RF_RedeemCode")) or (packages and packages:FindFirstChild("RF_RedeemCode", true)) or rs:FindFirstChild("RF_RedeemCode", true)\n        end\n    end\n    if not _redeemRemote then\n        return false, "RF_RedeemCode not found"\n    end\n    local okCall, res = pcall(function() return _redeemRemote:InvokeServer(code) end)\n    if not okCall then\n        _redeemRemote = nil\n        return false, tostring(res)\n    end\n    if res == false then\n        return false, "remote returned false"\n    end\n    return true, res\nend\n\nfunction typeAndSubmitCode(code)',
         label="human-typing-helper")
 
 
@@ -473,6 +473,21 @@ def main():
         'ConsoleOutput:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateConsoleCanvas)\ntask.defer(updateConsoleCanvas)\n',
         'ConsoleOutput:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateConsoleCanvas)\ntask.defer(updateConsoleCanvas)\nConsole:GetPropertyChangedSignal("CanvasPosition"):Connect(function()\n    local gap = Console.AbsoluteCanvasSize.Y - (Console.CanvasPosition.Y + Console.AbsoluteWindowSize.Y)\n    _consoleFollow = gap <= 48\nend)\n',
         label="console-follow-signal")
+    seg_gui = rep(seg_gui,
+        'local _consoleFollow = true\n',
+        'local _consoleFollow = true\nlocal _consoleProgrammatic = false\n',
+        label="console-programmatic-decl")
+
+    seg_gui = rep(seg_gui,
+        'local function scrollConsoleToBottom()\n    task.defer(function()\n        task.wait()\n        if not Console then return end\n        if updateConsoleCanvas then updateConsoleCanvas() end\n        if not _consoleFollow then return end\n        local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)\n        Console.CanvasPosition = Vector2.new(0, bottom)\n    end)\nend\n',
+        'local function scrollConsoleToBottom()\n    task.defer(function()\n        task.wait()\n        if not Console then return end\n        local function goBottom()\n            if not _consoleFollow then return end\n            if updateConsoleCanvas then updateConsoleCanvas() end\n            _consoleProgrammatic = true\n            local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)\n            Console.CanvasPosition = Vector2.new(0, bottom)\n            task.defer(function()\n                _consoleProgrammatic = false\n            end)\n        end\n        goBottom()\n        task.wait()\n        goBottom()\n    end)\nend\n',
+        label="console-follow-v2")
+
+    seg_gui = rep(seg_gui,
+        'Console:GetPropertyChangedSignal("CanvasPosition"):Connect(function()\n    local gap = Console.AbsoluteCanvasSize.Y - (Console.CanvasPosition.Y + Console.AbsoluteWindowSize.Y)\n    _consoleFollow = gap <= 48\nend)\n',
+        'Console:GetPropertyChangedSignal("CanvasPosition"):Connect(function()\n    if _consoleProgrammatic then\n        _consoleProgrammatic = false\n        return\n    end\n    local gap = Console.AbsoluteCanvasSize.Y - (Console.CanvasPosition.Y + Console.AbsoluteWindowSize.Y)\n    _consoleFollow = gap <= 8\nend)\n',
+        label="console-watcher-v2")
+
 
     seg_gui = rep(seg_gui,
         'Console.Position = UDim2.fromOffset(17, 298)\n',
@@ -1215,6 +1230,11 @@ def main():
         '        logLine("Attempting: \\"" .. val .. "\\"", Color3.fromRGB(100, 200, 255))\n        task.spawn(function()\n            pcall(function()\n',
         '        logLine("Attempting: \\"" .. val .. "\\"", Color3.fromRGB(100, 200, 255))\n        task.spawn(function()\n            pcall(function()\n                if _inputMethod == "remote" then\n                    local okRemote, remoteInfo = _tryRemoteRedeem(val)\n                    if okRemote then\n                        setSniperResult(true, val)\n                        logLine("[remote] Redeemed via RF_RedeemCode: " .. val, Color3.fromRGB(120, 220, 150))\n                        return\n                    end\n                    logLine("[remote] " .. tostring(remoteInfo) .. " - typing into box", Color3.fromRGB(130, 130, 130))\n                end\n                local result = LocalPlayer:FindFirstChild("PlayerGui")\n',
         label="remote-redeem-method")
+    seg_d = rep(seg_d,
+        '        local processed = matchEnd ~= nil\n        local cleaned = ""\n        if processed then\n            cleaned = CleanAnswer(result, matchEnd)\n        end\n        if processed then\n            seenCodes.awaiting = true\n            seenCodes.awaitingAnswer = false\n',
+        '        local processed = matchEnd ~= nil\n        local cleaned = ""\n        if processed then\n            cleaned = CleanAnswer(result, matchEnd)\n        end\n        if processed then\n            seenCodes.awaiting = true\n            seenCodes.awaitingAnswer = false\n            if seenCodes.logAll then logLine(result, Color3.fromRGB(150, 180, 220)) end\n',
+        label="trigger-real-text-log")
+
 
 
     seg_d = rep(seg_d,
@@ -1764,55 +1784,10 @@ def main():
     seg_d, _hooknet_n = re.subn(r"    local function hookNet\(\)[\s\S]*?(?=    local function resolveTestNotifyRemote\(\))", lambda _m: _new_hooknet, seg_d, count=1)
     assert _hooknet_n == 1, "hookNet rewrite failed"
 
-    # --- fireTestNotifyRemote rewrite: the game's AnnouncementController handler may
-    # expect a string, a table payload, or (title, text). Fire all three shapes per
-    # announcement (title+text first, string second, table last, so the banner that the
-    # game actually displays ends up on screen); our own hook dedupes identical texts.
-    _new_fire = (
-        "    local function fireTestNotifyRemote(remote, text)\n"
-        "        if not remote then\n"
-        "            return false\n"
-        "        end\n"
-        "        local tablePayload = {\n"
-        "            Text = text,\n"
-        "            text = text,\n"
-        "            Message = text,\n"
-        "            message = text,\n"
-        "            Content = text,\n"
-        "            content = text,\n"
-        "            Duration = 4,\n"
-        "            duration = 4,\n"
-        "            Sender = \"System\",\n"
-        "            sender = \"System\",\n"
-        "        }\n"
-        "        local any = false\n"
-        "        if fireFn then\n"
-        "            local ok1 = pcall(fireFn, remote.OnClientEvent, text)\n"
-        "            local ok2 = pcall(fireFn, remote.OnClientEvent, tablePayload)\n"
-        "            any = ok1 or ok2\n"
-        "        end\n"
-        "        if any then\n"
-        "            return true\n"
-        "        end\n"
-        "        if connFn then\n"
-        "            local ok, cs = pcall(connFn, remote.OnClientEvent)\n"
-        "            if ok and type(cs) == \"table\" then\n"
-        "                for _, c in ipairs(cs) do\n"
-        "                    if c.Enabled ~= false then\n"
-        "                        pcall(function()\n"
-        "                            c:Fire(text)\n"
-        "                        end)\n"
-        "                        pcall(function()\n"
-        "                            c:Fire(tablePayload)\n"
-        "                        end)\n"
-        "                        any = true\n"
-        "                    end\n"
-        "                end\n"
-        "            end\n"
-        "        end\n"
-        "        return any\n"
-        "    end\n"
-    )
+    # --- fireTestNotifyRemote rewrite: fire the REAL payload shape the game uses
+    # (text, 8, "Blop", nil, nil, sender) - a single-table fire makes the game's
+    # AnnouncementController.notify assign a table to Text and spam errors.
+    _new_fire = '    local function fireTestNotifyRemote(remote, text)\n        if not remote then\n            return false\n        end\n        local senderPayload = { Admin = true, UserId = 9398724867, Hacker = false }\n        local any = false\n        if fireFn then\n            local ok1 = pcall(fireFn, remote.OnClientEvent, text, 8, "Blop", nil, nil, senderPayload)\n            any = ok1\n        end\n        if any then\n            return true\n        end\n        if connFn then\n            local ok, cs = pcall(connFn, remote.OnClientEvent)\n            if ok and type(cs) == "table" then\n                for _, c in ipairs(cs) do\n                    if c.Enabled ~= false then\n                        pcall(function()\n                            c:Fire(text, 8, "Blop", nil, nil, senderPayload)\n                        end)\n                        any = true\n                    end\n                end\n            end\n        end\n        return any\n    end\n'
     seg_d, _fire_n = re.subn(r"    local function fireTestNotifyRemote\(remote, text\)[\s\S]*?(?=    local _selfTestRunning = false)", lambda _m: _new_fire, seg_d, count=1)
     assert _fire_n == 1, "fireTestNotifyRemote rewrite failed"
 

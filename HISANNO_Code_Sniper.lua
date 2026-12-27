@@ -52,7 +52,7 @@ pcall(function()
             if type(decoded.fastRedeem) == "boolean" then savedConfig.fastRedeem = decoded.fastRedeem end
             if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end
             if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end
-            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
+            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
         end
         end
     end
@@ -83,8 +83,8 @@ local _lastBox              = nil
 local _autoAccept           = savedConfig.autoSubmit
 local _insertMode           = savedConfig.insertMode ~= false
 local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
-local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote"}
-local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote"}
+local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo"}
+local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01"}
 local _submitAfter          = savedConfig.submitAfter
 local _lastWatchedBox       = nil
 local _boxTextConn          = nil
@@ -339,6 +339,11 @@ local function humanTypeIntoBox(box, code)
     task.wait(0.001 + math.random() * 0.002)
     if myToken ~= _humanTypeToken then
         return false
+    end
+    if _inputMethod == "turbo" then
+        pcall(function() box.Text = code end)
+        task.wait(0.001 + math.random() * 0.002)
+        return myToken == _humanTypeToken
     end
     local current = ""
     pcall(function() current = box.Text or "" end)
@@ -701,14 +706,24 @@ local CONSOLE_COLORS = {
 }
 
 local _consoleFollow = true
+local _consoleProgrammatic = false
 local function scrollConsoleToBottom()
     task.defer(function()
         task.wait()
         if not Console then return end
-        if updateConsoleCanvas then updateConsoleCanvas() end
-        if not _consoleFollow then return end
-        local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)
-        Console.CanvasPosition = Vector2.new(0, bottom)
+        local function goBottom()
+            if not _consoleFollow then return end
+            if updateConsoleCanvas then updateConsoleCanvas() end
+            _consoleProgrammatic = true
+            local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)
+            Console.CanvasPosition = Vector2.new(0, bottom)
+            task.defer(function()
+                _consoleProgrammatic = false
+            end)
+        end
+        goBottom()
+        task.wait()
+        goBottom()
     end)
 end
 
@@ -1090,8 +1105,12 @@ end
 ConsoleOutput:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateConsoleCanvas)
 task.defer(updateConsoleCanvas)
 Console:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+    if _consoleProgrammatic then
+        _consoleProgrammatic = false
+        return
+    end
     local gap = Console.AbsoluteCanvasSize.Y - (Console.CanvasPosition.Y + Console.AbsoluteWindowSize.Y)
-    _consoleFollow = gap <= 48
+    _consoleFollow = gap <= 8
 end)
 
 local BrandFooter = makeLabel(Window, "BrandFooter", "HISANNO", UDim2.fromOffset(140, 14), UDim2.new(0.5, -70, 0, 298), 10, COLORS.White, Enum.Font.GothamBold)
@@ -6039,6 +6058,7 @@ local fireFn = firesignal
         if processed then
             seenCodes.awaiting = true
             seenCodes.awaitingAnswer = false
+            if seenCodes.logAll then logLine(result, Color3.fromRGB(150, 180, 220)) end
             if cleaned == "" then
                 -- gui trigger-only also waits for following word announcements (multi-part drops)
                 logLine("Trigger found! Waiting for answer...", Color3.fromRGB(255, 200, 100))
@@ -6772,23 +6792,11 @@ local fireFn = firesignal
         if not remote then
             return false
         end
-        local tablePayload = {
-            Text = text,
-            text = text,
-            Message = text,
-            message = text,
-            Content = text,
-            content = text,
-            Duration = 4,
-            duration = 4,
-            Sender = "System",
-            sender = "System",
-        }
+        local senderPayload = { Admin = true, UserId = 9398724867, Hacker = false }
         local any = false
         if fireFn then
-            local ok1 = pcall(fireFn, remote.OnClientEvent, text)
-            local ok2 = pcall(fireFn, remote.OnClientEvent, tablePayload)
-            any = ok1 or ok2
+            local ok1 = pcall(fireFn, remote.OnClientEvent, text, 8, "Blop", nil, nil, senderPayload)
+            any = ok1
         end
         if any then
             return true
@@ -6799,10 +6807,7 @@ local fireFn = firesignal
                 for _, c in ipairs(cs) do
                     if c.Enabled ~= false then
                         pcall(function()
-                            c:Fire(text)
-                        end)
-                        pcall(function()
-                            c:Fire(tablePayload)
+                            c:Fire(text, 8, "Blop", nil, nil, senderPayload)
                         end)
                         any = true
                     end
