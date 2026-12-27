@@ -557,8 +557,54 @@ end
 return btns
 end
 
+local _stealth = {
+vim = nil,
+keys = {
+A = Enum.KeyCode.A, B = Enum.KeyCode.B, C = Enum.KeyCode.C, D = Enum.KeyCode.D,
+E = Enum.KeyCode.E, F = Enum.KeyCode.F, G = Enum.KeyCode.G, H = Enum.KeyCode.H,
+I = Enum.KeyCode.I, J = Enum.KeyCode.J, K = Enum.KeyCode.K, L = Enum.KeyCode.L,
+M = Enum.KeyCode.M, N = Enum.KeyCode.N, O = Enum.KeyCode.O, P = Enum.KeyCode.P,
+Q = Enum.KeyCode.Q, R = Enum.KeyCode.R, S = Enum.KeyCode.S, T = Enum.KeyCode.T,
+U = Enum.KeyCode.U, V = Enum.KeyCode.V, W = Enum.KeyCode.W, X = Enum.KeyCode.X,
+Y = Enum.KeyCode.Y, Z = Enum.KeyCode.Z,
+["0"] = Enum.KeyCode.Zero, ["1"] = Enum.KeyCode.One, ["2"] = Enum.KeyCode.Two,
+["3"] = Enum.KeyCode.Three, ["4"] = Enum.KeyCode.Four, ["5"] = Enum.KeyCode.Five,
+["6"] = Enum.KeyCode.Six, ["7"] = Enum.KeyCode.Seven, ["8"] = Enum.KeyCode.Eight,
+["9"] = Enum.KeyCode.Nine, [" "] = Enum.KeyCode.Space,
+["-"] = Enum.KeyCode.Minus, ["_"] = Enum.KeyCode.Underscore,
+},
+}
+function _stealth:VIM()
+if self.vim ~= nil then return self.vim end
+local ok, vim = pcall(function() return game:GetService("VirtualInputManager") end)
+self.vim = (ok and vim) or false
+return self.vim
+end
+function _stealth:Key(ch)
+local vim = self:VIM()
+if not vim then return false end
+local kc = self.keys[string.upper(ch)]
+if not kc then return false end
+pcall(function() vim:SendKeyEvent(kc, true, nil) end)
+pcall(function() vim:SendKeyEvent(kc, false, nil) end)
+return true
+end
+function _stealth:Click(gui)
+local vim = self:VIM()
+if not vim then return false end
+local ok, pos, size = pcall(function() return gui.AbsolutePosition, gui.AbsoluteSize end)
+if not ok or not pos or not size then return false end
+local x = pos.X + size.X * 0.5
+local y = pos.Y + size.Y * 0.5
+pcall(function() vim:SendMouseMoveEvent(x, y, nil) end)
+pcall(function() vim:SendMouseButtonEvent(x, y, Enum.UserInputType.MouseButton1, true, nil) end)
+pcall(function() vim:SendMouseButtonEvent(x, y, Enum.UserInputType.MouseButton1, false, nil) end)
+return true
+end
+
 local function clickButton(btn)
 if not btn then return false end
+if _stealth:Click(btn) then return true end
 local methods = {}
     
 methods[#methods+1] = function() btn.MouseButton1Click:Fire() end
@@ -718,6 +764,22 @@ task.wait(0.05 + math.random() * 0.1)
 if myToken ~= _humanTypeToken then
 return false
 end
+local realOk = true
+for k = 1, #code do
+if not _stealth:Key(string.sub(code, k, k)) then
+realOk = false
+break
+end
+task.wait(0.025 + math.random() * 0.035)
+if myToken ~= _humanTypeToken then
+return false
+end
+end
+if not realOk then
+pcall(function() box.Text = code end)
+end
+task.wait(0.002 + math.random() * 0.004)
+return myToken == _humanTypeToken
 end
 local i = prefix + 1
 while i <= typeUntil do
@@ -6033,6 +6095,9 @@ end
 return
 end
 local function fn()
+if _stealth:Click(mouseButton1Click) then
+return
+end
 pcall(function()
 mouseButton1Click:Activate()
 end)

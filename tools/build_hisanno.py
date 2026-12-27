@@ -28,6 +28,55 @@ def rep_re(text, pattern, new, count=1, label=""):
     return text2
 
 
+STEALTH_BLOCK = '''local _stealth = {
+    vim = nil,
+    keys = {
+        A = Enum.KeyCode.A, B = Enum.KeyCode.B, C = Enum.KeyCode.C, D = Enum.KeyCode.D,
+        E = Enum.KeyCode.E, F = Enum.KeyCode.F, G = Enum.KeyCode.G, H = Enum.KeyCode.H,
+        I = Enum.KeyCode.I, J = Enum.KeyCode.J, K = Enum.KeyCode.K, L = Enum.KeyCode.L,
+        M = Enum.KeyCode.M, N = Enum.KeyCode.N, O = Enum.KeyCode.O, P = Enum.KeyCode.P,
+        Q = Enum.KeyCode.Q, R = Enum.KeyCode.R, S = Enum.KeyCode.S, T = Enum.KeyCode.T,
+        U = Enum.KeyCode.U, V = Enum.KeyCode.V, W = Enum.KeyCode.W, X = Enum.KeyCode.X,
+        Y = Enum.KeyCode.Y, Z = Enum.KeyCode.Z,
+        ["0"] = Enum.KeyCode.Zero, ["1"] = Enum.KeyCode.One, ["2"] = Enum.KeyCode.Two,
+        ["3"] = Enum.KeyCode.Three, ["4"] = Enum.KeyCode.Four, ["5"] = Enum.KeyCode.Five,
+        ["6"] = Enum.KeyCode.Six, ["7"] = Enum.KeyCode.Seven, ["8"] = Enum.KeyCode.Eight,
+        ["9"] = Enum.KeyCode.Nine, [" "] = Enum.KeyCode.Space,
+        ["-"] = Enum.KeyCode.Minus, ["_"] = Enum.KeyCode.Underscore,
+    },
+}
+function _stealth:VIM()
+    if self.vim ~= nil then return self.vim end
+    local ok, vim = pcall(function() return game:GetService("VirtualInputManager") end)
+    self.vim = (ok and vim) or false
+    return self.vim
+end
+function _stealth:Key(ch)
+    local vim = self:VIM()
+    if not vim then return false end
+    local kc = self.keys[string.upper(ch)]
+    if not kc then return false end
+    pcall(function() vim:SendKeyEvent(kc, true, nil) end)
+    pcall(function() vim:SendKeyEvent(kc, false, nil) end)
+    return true
+end
+function _stealth:Click(gui)
+    local vim = self:VIM()
+    if not vim then return false end
+    local ok, pos, size = pcall(function() return gui.AbsolutePosition, gui.AbsoluteSize end)
+    if not ok or not pos or not size then return false end
+    local x = pos.X + size.X * 0.5
+    local y = pos.Y + size.Y * 0.5
+    pcall(function() vim:SendMouseMoveEvent(x, y, nil) end)
+    pcall(function() vim:SendMouseButtonEvent(x, y, Enum.UserInputType.MouseButton1, true, nil) end)
+    pcall(function() vim:SendMouseButtonEvent(x, y, Enum.UserInputType.MouseButton1, false, nil) end)
+    return true
+end
+
+'''
+
+
+
 # ---------------------------------------------------------------- triggers
 def expanded_triggers(existing):
     """Add only on-theme CODE phrases (user feedback): tier prefixes
@@ -270,8 +319,13 @@ def main():
         'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function()\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\n\nfunction typeAndSubmitCode(code)',
         label="anti-kick-hook")
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
-        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    if _inputMethod ~= "insert" then\n        task.wait(0.001 + math.random() * 0.002)\n    end\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    if _inputMethod == "turbo" or _inputMethod == "ghost" then\n        pcall(function() box.Text = code end)\n        task.wait(0.001 + math.random() * 0.002)\n        return myToken == _humanTypeToken\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        if _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local chunkSize = 3\n    local typeUntil = #code\n    if _inputMethod == "insert" then\n        local firstSpace = string.find(code, " ", 1, true)\n        if firstSpace then\n            typeUntil = firstSpace - 1\n        end\n    elseif _inputMethod == "perchar" or _inputMethod == "focused" then\n        chunkSize = 1\n    end\n    if _inputMethod == "focused" then\n        pcall(function() box:CaptureFocus() end)\n        task.wait(0.05 + math.random() * 0.1)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local i = prefix + 1\n    while i <= typeUntil do\n        typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))\n        pcall(function() box.Text = typed end)\n        if _inputMethod == "focused" then\n            task.wait(0.025 + math.random() * 0.035)\n        elseif _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + chunkSize\n    end\n    if _inputMethod == "insert" and typeUntil < #code then\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        typed = code\n        pcall(function() box.Text = typed end)\n    end\n    if _inputMethod ~= "insert" then\n        task.wait(0.002 + math.random() * 0.004)\n    end\n    return myToken == _humanTypeToken\nend\n\nlocal _redeemRemote = nil\nlocal function _tryRemoteRedeem(code)\n    if not _redeemRemote then\n        local rs = ReplicatedStorage\n        if not rs then\n            local okRs, gotRs = pcall(function() return game:GetService("ReplicatedStorage") end)\n            if okRs then\n                rs = gotRs\n            end\n        end\n        if rs then\n            local packages = rs:FindFirstChild("Packages")\n            local net = packages and packages:FindFirstChild("Net")\n            _redeemRemote = (net and net:FindFirstChild("RF_RedeemCode")) or (packages and packages:FindFirstChild("RF_RedeemCode", true)) or rs:FindFirstChild("RF_RedeemCode", true)\n        end\n    end\n    if not _redeemRemote then\n        return false, "RF_RedeemCode not found"\n    end\n    local okCall, res = pcall(function() return _redeemRemote:InvokeServer(code) end)\n    if not okCall then\n        _redeemRemote = nil\n        return false, tostring(res)\n    end\n    if res == false then\n        return false, "remote returned false"\n    end\n    return true, res\nend\n\nfunction typeAndSubmitCode(code)',
+        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    if _inputMethod ~= "insert" then\n        task.wait(0.001 + math.random() * 0.002)\n    end\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    if _inputMethod == "turbo" or _inputMethod == "ghost" then\n        pcall(function() box.Text = code end)\n        task.wait(0.001 + math.random() * 0.002)\n        return myToken == _humanTypeToken\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        if _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local chunkSize = 3\n    local typeUntil = #code\n    if _inputMethod == "insert" then\n        local firstSpace = string.find(code, " ", 1, true)\n        if firstSpace then\n            typeUntil = firstSpace - 1\n        end\n    elseif _inputMethod == "perchar" or _inputMethod == "focused" then\n        chunkSize = 1\n    end\n    if _inputMethod == "focused" then\n        pcall(function() box:CaptureFocus() end)\n        task.wait(0.05 + math.random() * 0.1)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        local realOk = true\n        for k = 1, #code do\n            if not _stealth:Key(string.sub(code, k, k)) then\n                realOk = false\n                break\n            end\n            task.wait(0.025 + math.random() * 0.035)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n        end\n        if not realOk then\n            pcall(function() box.Text = code end)\n        end\n        task.wait(0.002 + math.random() * 0.004)\n        return myToken == _humanTypeToken\n    end\n    local i = prefix + 1\n    while i <= typeUntil do\n        typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))\n        pcall(function() box.Text = typed end)\n        if _inputMethod == "focused" then\n            task.wait(0.025 + math.random() * 0.035)\n        elseif _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + chunkSize\n    end\n    if _inputMethod == "insert" and typeUntil < #code then\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        typed = code\n        pcall(function() box.Text = typed end)\n    end\n    if _inputMethod ~= "insert" then\n        task.wait(0.002 + math.random() * 0.004)\n    end\n    return myToken == _humanTypeToken\nend\n\nlocal _redeemRemote = nil\nlocal function _tryRemoteRedeem(code)\n    if not _redeemRemote then\n        local rs = ReplicatedStorage\n        if not rs then\n            local okRs, gotRs = pcall(function() return game:GetService("ReplicatedStorage") end)\n            if okRs then\n                rs = gotRs\n            end\n        end\n        if rs then\n            local packages = rs:FindFirstChild("Packages")\n            local net = packages and packages:FindFirstChild("Net")\n            _redeemRemote = (net and net:FindFirstChild("RF_RedeemCode")) or (packages and packages:FindFirstChild("RF_RedeemCode", true)) or rs:FindFirstChild("RF_RedeemCode", true)\n        end\n    end\n    if not _redeemRemote then\n        return false, "RF_RedeemCode not found"\n    end\n    local okCall, res = pcall(function() return _redeemRemote:InvokeServer(code) end)\n    if not okCall then\n        _redeemRemote = nil\n        return false, tostring(res)\n    end\n    if res == false then\n        return false, "remote returned false"\n    end\n    return true, res\nend\n\nfunction typeAndSubmitCode(code)',
         label="human-typing-helper")
+
+    seg_a = rep(seg_a,
+        "local function clickButton(btn)\n    if not btn then return false end\n    local methods = {}",
+        STEALTH_BLOCK + "local function clickButton(btn)\n    if not btn then return false end\n    if _stealth:Click(btn) then return true end\n    local methods = {}",
+        label="stealth-real-click-button")
 
 
     seg_a = rep(seg_a,
@@ -1279,6 +1333,11 @@ def main():
         '                task.wait(0.001 + math.random() * 0.003)\n                local typedOk = humanTypeIntoBox(text, val)\n',
         '                if _inputMethod ~= "insert" then\n                    task.wait(0.001 + math.random() * 0.003)\n                end\n                local typedOk = humanTypeIntoBox(text, val)\n',
         label="insert-nowait-pretype")
+
+    seg_d = rep(seg_d,
+        "                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
+        "                local function fn()\n                    if _stealth:Click(mouseButton1Click) then\n                        return\n                    end\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
+        label="stealth-real-click-confirm")
 
 
 
