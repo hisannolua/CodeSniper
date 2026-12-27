@@ -122,6 +122,19 @@ end
 local pc = par.ClassName
 return pc == "PlayerGui" or pc == "PlayerScripts" or pc == "Workspace" or pc == "StarterGui" or pc == "CoreGui"
 end
+function _ultraF.IsAnimScript(o)
+local nm = string.lower(o.Name or "")
+if string.find(nm, "anim", 1, true) then
+return true
+end
+local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag"}
+for _, pat in ipairs(pats) do
+if string.find(nm, pat, 1, true) then
+return true
+end
+end
+return false
+end
 function _ultraF.FreezeInst(o)
 local cls = o.ClassName
 if cls == "Animator" then
@@ -133,7 +146,7 @@ pcall(function() tr:Destroy() end)
 end
 end
 elseif cls == "LocalScript" then
-if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) then
+if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) and _ultraF.IsAnimScript(o) then
 pcall(function() o.Enabled = false end)
 end
 end
@@ -170,11 +183,22 @@ if _ultraF.AncestorNamed(inst, "HISANNOCodeSniperUI") then
 return false
 end
 local cls = inst.ClassName
-if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Attachment" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or cls == "SpringConstraint" or cls == "AlignPosition" or cls == "AlignOrientation" or cls == "RopeConstraint" or cls == "RodConstraint" or cls == "HingeConstraint" or cls == "CylindricalConstraint" or cls == "PrismaticConstraint" or cls == "BallSocketConstraint" or cls == "BodyVelocity" or cls == "BodyGyro" or cls == "BodyPosition" or cls == "BodyForce" or cls == "BodyAngularVelocity" or cls == "VectorForce" or cls == "LinearVelocity" or cls == "AngularVelocity" or cls == "Torque" or cls == "UIGradient" or cls == "UIScale" or cls == "UIStroke" then
+if cls == "BillboardGui" or cls == "SurfaceGui" then
+local okDesc, desc = pcall(function() return inst:GetDescendants() end)
+if okDesc and desc then
+for _, d in ipairs(desc) do
+local dc = d.ClassName
+if dc == "Frame" or dc == "TextButton" or dc == "ImageButton" or dc == "TextBox" then
+return false
+end
+end
+end
+end
+if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or cls == "SpringConstraint" or cls == "AlignPosition" or cls == "AlignOrientation" or cls == "RopeConstraint" or cls == "RodConstraint" or cls == "HingeConstraint" or cls == "CylindricalConstraint" or cls == "PrismaticConstraint" or cls == "BallSocketConstraint" or cls == "BodyVelocity" or cls == "BodyGyro" or cls == "BodyPosition" or cls == "BodyForce" or cls == "BodyAngularVelocity" or cls == "VectorForce" or cls == "LinearVelocity" or cls == "AngularVelocity" or cls == "Torque" or cls == "UIGradient" or cls == "UIScale" or cls == "UIStroke" then
 return true
 end
 local nm = string.lower(inst.Name or "")
-if string.find(nm, "cutscene", 1, true) or string.find(nm, "vfx", 1, true) or string.find(nm, "particle", 1, true) then
+if string.find(nm, "cutscene", 1, true) or string.find(nm, "particle", 1, true) then
 return true
 end
 return false
