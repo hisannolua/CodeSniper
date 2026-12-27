@@ -265,6 +265,7 @@ Spam Submit (20 активаций Confirm) и Fast Redeem живут тепер
 ```bash
 python3 tools/build_hisanno.py   # пересобирает HISANNO_Code_Sniper.lua из google_drive/
 # Билдер минифицирует выход (срезает комментарии и отступы, AST идентичен): файл ~197KB — такой размер Delta надёжно загружает через loadstring.
+# ВНИМАНИЕ: главный чанк ограничен 200 локалами — ULTRA упакован в одну таблицу _ultraF, новые top-level local там не добавлять (иначе Delta не скомпилирует файл).
 ```
 
 Остановка из консоли исполнителя: `getgenv().StopHISANNO()` (алиас `StopAura`).

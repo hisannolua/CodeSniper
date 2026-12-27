@@ -88,10 +88,8 @@ local _insertMode           = savedConfig.insertMode ~= false
 local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
 local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}
 local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}
-local _ultraOn = false
-local _ultraToken = 0
-local _ultraConns = {}
-local function _ultraIsProtected(inst)
+local _ultraF = { On = false, Token = 0, Conns = {} }
+function _ultraF.IsProtected(inst)
 local char = nil
 pcall(function()
 local lp = Players and Players.LocalPlayer
@@ -108,7 +106,7 @@ end
 end
 return false
 end
-local function _ultraAncestorNamed(o, name)
+function _ultraF.AncestorNamed(o, name)
 local p = o
 while p ~= nil do
 if p.Name == name then return true end
@@ -116,7 +114,7 @@ p = p.Parent
 end
 return false
 end
-local function _ultraIsServiceLevel(o)
+function _ultraF.IsServiceLevel(o)
 local par = o.Parent
 if not par then
 return true
@@ -124,7 +122,7 @@ end
 local pc = par.ClassName
 return pc == "PlayerGui" or pc == "PlayerScripts" or pc == "Workspace" or pc == "StarterGui" or pc == "CoreGui"
 end
-local function _ultraFreezeInst(o)
+function _ultraF.FreezeInst(o)
 local cls = o.ClassName
 if cls == "Animator" then
 local ok, tracks = pcall(function() return o:GetPlayingAnimationTracks() end)
@@ -135,12 +133,12 @@ pcall(function() tr:Destroy() end)
 end
 end
 elseif cls == "LocalScript" then
-if not _ultraAncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraAncestorNamed(o, "Codes") and not _ultraIsServiceLevel(o) then
+if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) then
 pcall(function() o.Enabled = false end)
 end
 end
 end
-local function _ultraFreezeAnimations(root)
+function _ultraF.FreezeAnimations(root)
 if not root then
 return
 end
@@ -149,10 +147,10 @@ if not ok or not desc then
 return
 end
 for _, d in ipairs(desc) do
-pcall(function() _ultraFreezeInst(d) end)
+pcall(function() _ultraF.FreezeInst(d) end)
 end
 end
-local function _ultraCancelTweens()
+function _ultraF.CancelTweens()
 local ok, ts = pcall(function() return game:GetService("TweenService") end)
 if not ok or not ts then
 return
@@ -164,11 +162,11 @@ pcall(function() tw:Cancel() end)
 end
 end
 end
-local function _ultraShouldDestroy(inst)
-if _ultraIsProtected(inst) then
+function _ultraF.ShouldDestroy(inst)
+if _ultraF.IsProtected(inst) then
 return false
 end
-if _ultraAncestorNamed(inst, "HISANNOCodeSniperUI") then
+if _ultraF.AncestorNamed(inst, "HISANNOCodeSniperUI") then
 return false
 end
 local cls = inst.ClassName
@@ -181,14 +179,14 @@ return true
 end
 return false
 end
-local function _ultraSweepRoot(root)
+function _ultraF.SweepRoot(root)
 if not root then
 return 0
 end
 local removed = 0
 local descendants = root:GetDescendants()
 for _, inst in ipairs(descendants) do
-if inst.Parent ~= nil and _ultraShouldDestroy(inst) then
+if inst.Parent ~= nil and _ultraF.ShouldDestroy(inst) then
 if pcall(function() inst:Destroy() end) then
 removed = removed + 1
 end
@@ -196,9 +194,9 @@ end
 end
 return removed
 end
-local function _ultraSweep()
+function _ultraF.Sweep()
 local ws = game:GetService("Workspace")
-local removed = _ultraSweepRoot(ws)
+local removed = _ultraF.SweepRoot(ws)
 pcall(function()
 ws.Terrain.WaterWaveSize = 0
 ws.Terrain.WaterWaveSpeed = 0
@@ -214,56 +212,56 @@ local lighting = game:GetService("Lighting")
 pcall(function() lighting.GlobalShadows = false end)
 for _, inst in ipairs(lighting:GetDescendants()) do
 local cls = inst.ClassName
-if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or _ultraShouldDestroy(inst) then
+if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or _ultraF.ShouldDestroy(inst) then
 pcall(function() inst:Destroy() end)
 end
 end
 pcall(function()
-removed = removed + _ultraSweepRoot(game:GetService("SoundService"))
+removed = removed + _ultraF.SweepRoot(game:GetService("SoundService"))
 end)
 pcall(function()
 local lp = Players and Players.LocalPlayer
 local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
 if pg then
-removed = removed + _ultraSweepRoot(pg)
+removed = removed + _ultraF.SweepRoot(pg)
 end
 end)
 pcall(function()
-removed = removed + _ultraSweepRoot(game:GetService("StarterGui"))
+removed = removed + _ultraF.SweepRoot(game:GetService("StarterGui"))
 end)
-pcall(function() _ultraFreezeAnimations(ws) end)
+pcall(function() _ultraF.FreezeAnimations(ws) end)
 pcall(function()
 local lp2 = Players and Players.LocalPlayer
 local pg2 = lp2 and lp2:FindFirstChildOfClass("PlayerGui")
-_ultraFreezeAnimations(pg2)
+_ultraF.FreezeAnimations(pg2)
 end)
-pcall(function() _ultraFreezeAnimations(game:GetService("PlayerScripts")) end)
-pcall(function() _ultraCancelTweens() end)
+pcall(function() _ultraF.FreezeAnimations(game:GetService("PlayerScripts")) end)
+pcall(function() _ultraF.CancelTweens() end)
 return removed
 end
-local function _setUltraMode(on)
-_ultraOn = on
-for _, c in ipairs(_ultraConns) do
+function _ultraF.SetMode(on)
+_ultraF.On = on
+for _, c in ipairs(_ultraF.Conns) do
 pcall(function() c:Disconnect() end)
 end
-_ultraConns = {}
-_ultraToken = _ultraToken + 1
-local myToken = _ultraToken
+_ultraF.Conns = {}
+_ultraF.Token = _ultraF.Token + 1
+local myToken = _ultraF.Token
 if not on then
 return
 end
-local removed = _ultraSweep()
+local removed = _ultraF.Sweep()
 local function watch(root)
 if not root then
 return
 end
 pcall(function()
-_ultraConns[#_ultraConns + 1] = root.DescendantAdded:Connect(function(inst)
-if _ultraOn and _ultraToken == myToken then
-if _ultraShouldDestroy(inst) then
+_ultraF.Conns[#_ultraF.Conns + 1] = root.DescendantAdded:Connect(function(inst)
+if _ultraF.On and _ultraF.Token == myToken then
+if _ultraF.ShouldDestroy(inst) then
 pcall(function() inst:Destroy() end)
 else
-pcall(function() _ultraFreezeInst(inst) end)
+pcall(function() _ultraF.FreezeInst(inst) end)
 end
 end
 end)
@@ -277,10 +275,10 @@ local lp = Players and Players.LocalPlayer
 watch(lp and lp:FindFirstChildOfClass("PlayerGui"))
 end)
 task.spawn(function()
-while _ultraOn and _ultraToken == myToken do
+while _ultraF.On and _ultraF.Token == myToken do
 task.wait(3)
-if _ultraOn and _ultraToken == myToken then
-_ultraSweep()
+if _ultraF.On and _ultraF.Token == myToken then
+_ultraF.Sweep()
 end
 end
 end)
@@ -1345,17 +1343,17 @@ addCorner(UltraButton, 6)
 local UltraOutline = addStroke(UltraButton, COLORS.White, 1, 0.88)
 featureStates["ULTRA MODE"] = savedConfig.ultraMode == true
 local function refreshUltraButton()
-UltraButton.BackgroundColor3 = _ultraOn and COLORS.Accent or COLORS.Control
-UltraButton.TextColor3 = _ultraOn and COLORS.Window or COLORS.White
-UltraOutline.Transparency = _ultraOn and 0.62 or 0.88
+UltraButton.BackgroundColor3 = _ultraF.On and COLORS.Accent or COLORS.Control
+UltraButton.TextColor3 = _ultraF.On and COLORS.Window or COLORS.White
+UltraOutline.Transparency = _ultraF.On and 0.62 or 0.88
 end
 refreshUltraButton()
 local _lastUltraToggle = 0
 UltraButton.Activated:Connect(function()
 if tick() - _lastUltraToggle < 0.35 then return end
 _lastUltraToggle = tick()
-local nowOn = not _ultraOn
-local removed = _setUltraMode(nowOn)
+local nowOn = not _ultraF.On
+local removed = _ultraF.SetMode(nowOn)
 savedConfig.ultraMode = nowOn
 saveConfig()
 featureStates["ULTRA MODE"] = nowOn
@@ -1369,10 +1367,10 @@ end
 end
 end)
 if savedConfig.ultraMode then
-_ultraOn = true
+_ultraF.On = true
 refreshUltraButton()
 task.defer(function()
-local removed = _setUltraMode(true)
+local removed = _ultraF.SetMode(true)
 featureStates["ULTRA MODE"] = true
 if autoWriteEnabled then
 appendConsoleStatus("ULTRA MODE (auto) -" .. tostring(removed or 0) .. " decor removed", true)
