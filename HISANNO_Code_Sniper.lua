@@ -113,19 +113,21 @@ local function _ultraShouldDestroy(inst)
         return false
     end
     local cls = inst.ClassName
-    if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Attachment" then
+    if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Attachment" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" then
         return true
     end
     local nm = string.lower(inst.Name or "")
-    if string.find(nm, "cutscene", 1, true) then
+    if string.find(nm, "cutscene", 1, true) or string.find(nm, "vfx", 1, true) or string.find(nm, "particle", 1, true) then
         return true
     end
     return false
 end
-local function _ultraSweep()
-    local ws = game:GetService("Workspace")
+local function _ultraSweepRoot(root)
+    if not root then
+        return 0
+    end
     local removed = 0
-    local descendants = ws:GetDescendants()
+    local descendants = root:GetDescendants()
     for _, inst in ipairs(descendants) do
         if inst.Parent ~= nil and _ultraShouldDestroy(inst) then
             if pcall(function() inst:Destroy() end) then
@@ -133,20 +135,43 @@ local function _ultraSweep()
             end
         end
     end
-    local lighting = game:GetService("Lighting")
+    return removed
+end
+local function _ultraSweep()
+    local ws = game:GetService("Workspace")
+    local removed = _ultraSweepRoot(ws)
+    pcall(function()
+        ws.Terrain.WaterWaveSize = 0
+        ws.Terrain.WaterWaveSpeed = 0
+        ws.Terrain.WaterTransparency = 1
+    end)
     pcall(function()
         local cam = ws.CurrentCamera
         if cam then
             cam.CameraType = Enum.CameraType.Custom
         end
     end)
+    local lighting = game:GetService("Lighting")
     pcall(function() lighting.GlobalShadows = false end)
     for _, inst in ipairs(lighting:GetDescendants()) do
         local cls = inst.ClassName
-        if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" then
+        if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or _ultraShouldDestroy(inst) then
             pcall(function() inst:Destroy() end)
         end
     end
+    pcall(function()
+        removed = removed + _ultraSweepRoot(game:GetService("SoundService"))
+    end)
+    pcall(function()
+        local lp = Players and Players.LocalPlayer
+        local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
+        if pg then
+            removed = removed + _ultraSweepRoot(pg)
+        end
+    end)
+    pcall(function()
+        removed = removed + _ultraSweepRoot(game:GetService("StarterGui"))
+    end)
     return removed
 end
 local function _setUltraMode(on)
@@ -161,11 +186,24 @@ local function _setUltraMode(on)
         return
     end
     local removed = _ultraSweep()
-    local ws = game:GetService("Workspace")
-    _ultraConns[#_ultraConns + 1] = ws.DescendantAdded:Connect(function(inst)
-        if _ultraOn and _ultraToken == myToken and _ultraShouldDestroy(inst) then
-            pcall(function() inst:Destroy() end)
+    local function watch(root)
+        if not root then
+            return
         end
+        pcall(function()
+            _ultraConns[#_ultraConns + 1] = root.DescendantAdded:Connect(function(inst)
+                if _ultraOn and _ultraToken == myToken and _ultraShouldDestroy(inst) then
+                    pcall(function() inst:Destroy() end)
+                end
+            end)
+        end)
+    end
+    watch(game:GetService("Workspace"))
+    pcall(function() watch(game:GetService("Lighting")) end)
+    pcall(function() watch(game:GetService("SoundService")) end)
+    pcall(function()
+        local lp = Players and Players.LocalPlayer
+        watch(lp and lp:FindFirstChildOfClass("PlayerGui"))
     end)
     task.spawn(function()
         while _ultraOn and _ultraToken == myToken do
