@@ -32,6 +32,7 @@ local savedConfig = {
     spamSubmit = false,
     insertMode = true,
     inputMethod = "insert",
+    ultraMode = false,
     fastRedeem = true,
     logAll = true,
 }
@@ -53,6 +54,7 @@ pcall(function()
             if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end
             if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end
             if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true, ghost = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
+            if type(decoded.ultraMode) == "boolean" then savedConfig.ultraMode = decoded.ultraMode end
         end
         end
     end
@@ -72,6 +74,7 @@ local function saveConfig()
             logAll = savedConfig.logAll,
             insertMode = savedConfig.insertMode,
             inputMethod = savedConfig.inputMethod,
+            ultraMode = savedConfig.ultraMode,
         }))
     end)
 end
@@ -85,6 +88,85 @@ local _insertMode           = savedConfig.insertMode ~= false
 local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
 local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}
 local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}
+local _ultraOn = false
+local _ultraToken = 0
+local _ultraConns = {}
+local function _ultraIsProtected(inst)
+    local char = nil
+    pcall(function()
+        local lp = Players and Players.LocalPlayer
+        char = lp and lp.Character
+    end)
+    if char then
+        if inst == char then
+            return true
+        end
+        local ok, inside = pcall(function() return inst:IsDescendantOf(char) end)
+        if ok and inside then
+            return true
+        end
+    end
+    return false
+end
+local function _ultraShouldDestroy(inst)
+    if _ultraIsProtected(inst) then
+        return false
+    end
+    local cls = inst.ClassName
+    if cls == "Model" or cls == "MeshPart" or cls == "Part" or cls == "UnionOperation" or cls == "CornerWedgePart" or cls == "WedgePart" or cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "Sound" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" then
+        return true
+    end
+    return false
+end
+local function _ultraSweep()
+    local ws = game:GetService("Workspace")
+    local removed = 0
+    local descendants = ws:GetDescendants()
+    for _, inst in ipairs(descendants) do
+        if inst.Parent ~= nil and _ultraShouldDestroy(inst) then
+            if pcall(function() inst:Destroy() end) then
+                removed = removed + 1
+            end
+        end
+    end
+    local lighting = game:GetService("Lighting")
+    pcall(function() lighting.GlobalShadows = false end)
+    for _, inst in ipairs(lighting:GetDescendants()) do
+        local cls = inst.ClassName
+        if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" then
+            pcall(function() inst:Destroy() end)
+        end
+    end
+    return removed
+end
+local function _setUltraMode(on)
+    _ultraOn = on
+    for _, c in ipairs(_ultraConns) do
+        pcall(function() c:Disconnect() end)
+    end
+    _ultraConns = {}
+    _ultraToken = _ultraToken + 1
+    local myToken = _ultraToken
+    if not on then
+        return
+    end
+    local removed = _ultraSweep()
+    local ws = game:GetService("Workspace")
+    _ultraConns[#_ultraConns + 1] = ws.DescendantAdded:Connect(function(inst)
+        if _ultraOn and _ultraToken == myToken and _ultraShouldDestroy(inst) then
+            pcall(function() inst:Destroy() end)
+        end
+    end)
+    task.spawn(function()
+        while _ultraOn and _ultraToken == myToken do
+            task.wait(3)
+            if _ultraOn and _ultraToken == myToken then
+                _ultraSweep()
+            end
+        end
+    end)
+    return removed
+end
 local _submitAfter          = savedConfig.submitAfter
 local _lastWatchedBox       = nil
 local _boxTextConn          = nil
@@ -822,7 +904,7 @@ local function toggleAutoWrite()
     if ConsoleOutput then
         if autoWriteEnabled then
             ConsoleOutput.Text = '<font color="' .. CONSOLE_COLORS.Amber .. '">&gt;</font> <font color="' .. CONSOLE_COLORS.Dim .. '">scanning for codes...</font>'
-            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid"}) do
+            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid", "ULTRA MODE"}) do
                 if featureStates[featureName] then appendConsoleStatus(featureName, true) end
             end
         else
@@ -1125,6 +1207,59 @@ BrandFooter.BackgroundTransparency = 1
 BrandFooter.TextStrokeColor3 = COLORS.Window
 BrandFooter.TextStrokeTransparency = 0.45
 BrandFooter.ZIndex = 3
+
+local UltraButton = Instance.new("TextButton")
+UltraButton.Name = "UltraMode"
+UltraButton.Size = UDim2.fromOffset(68, 18)
+UltraButton.Position = UDim2.new(1, -78, 1, -23)
+UltraButton.BackgroundColor3 = COLORS.Control
+UltraButton.BorderSizePixel = 0
+UltraButton.AutoButtonColor = false
+UltraButton.Active = true
+UltraButton.Text = "ULTRA"
+UltraButton.TextSize = 9
+UltraButton.TextColor3 = COLORS.White
+UltraButton.Font = Enum.Font.GothamBold
+UltraButton.ZIndex = 5
+UltraButton.Parent = Window
+addCorner(UltraButton, 6)
+local UltraOutline = addStroke(UltraButton, COLORS.White, 1, 0.88)
+featureStates["ULTRA MODE"] = savedConfig.ultraMode == true
+local function refreshUltraButton()
+    UltraButton.BackgroundColor3 = _ultraOn and COLORS.Accent or COLORS.Control
+    UltraButton.TextColor3 = _ultraOn and COLORS.Window or COLORS.White
+    UltraOutline.Transparency = _ultraOn and 0.62 or 0.88
+end
+refreshUltraButton()
+local _lastUltraToggle = 0
+UltraButton.Activated:Connect(function()
+    if tick() - _lastUltraToggle < 0.35 then return end
+    _lastUltraToggle = tick()
+    local nowOn = not _ultraOn
+    local removed = _setUltraMode(nowOn)
+    savedConfig.ultraMode = nowOn
+    saveConfig()
+    featureStates["ULTRA MODE"] = nowOn
+    refreshUltraButton()
+    if autoWriteEnabled then
+        if nowOn then
+            appendConsoleStatus("ULTRA MODE -" .. tostring(removed or 0) .. " objs removed", true)
+        else
+            appendConsoleStatus("ULTRA MODE", false)
+        end
+    end
+end)
+if savedConfig.ultraMode then
+    _ultraOn = true
+    refreshUltraButton()
+    task.defer(function()
+        local removed = _setUltraMode(true)
+        featureStates["ULTRA MODE"] = true
+        if autoWriteEnabled then
+            appendConsoleStatus("ULTRA MODE (auto) -" .. tostring(removed or 0) .. " objs removed", true)
+        end
+    end)
+end
 
 -- WINDOW DRAGGING SYSTEM WITH TOUCH INTEGRATION --
 do

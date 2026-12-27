@@ -248,8 +248,23 @@ def main():
 
     seg_a = rep(seg_a,
         'local _autoAccept           = savedConfig.autoSubmit\n',
-        'local _autoAccept           = savedConfig.autoSubmit\nlocal _insertMode           = savedConfig.insertMode ~= false\nlocal _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")\nlocal _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}\nlocal _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}\n',
+        'local _autoAccept           = savedConfig.autoSubmit\nlocal _insertMode           = savedConfig.insertMode ~= false\nlocal _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")\nlocal _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}\nlocal _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}\nlocal _ultraOn = false\nlocal _ultraToken = 0\nlocal _ultraConns = {}\nlocal function _ultraIsProtected(inst)\n    local char = nil\n    pcall(function()\n        local lp = Players and Players.LocalPlayer\n        char = lp and lp.Character\n    end)\n    if char then\n        if inst == char then\n            return true\n        end\n        local ok, inside = pcall(function() return inst:IsDescendantOf(char) end)\n        if ok and inside then\n            return true\n        end\n    end\n    return false\nend\nlocal function _ultraShouldDestroy(inst)\n    if _ultraIsProtected(inst) then\n        return false\n    end\n    local cls = inst.ClassName\n    if cls == "Model" or cls == "MeshPart" or cls == "Part" or cls == "UnionOperation" or cls == "CornerWedgePart" or cls == "WedgePart" or cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "Sound" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" then\n        return true\n    end\n    return false\nend\nlocal function _ultraSweep()\n    local ws = game:GetService("Workspace")\n    local removed = 0\n    local descendants = ws:GetDescendants()\n    for _, inst in ipairs(descendants) do\n        if inst.Parent ~= nil and _ultraShouldDestroy(inst) then\n            if pcall(function() inst:Destroy() end) then\n                removed = removed + 1\n            end\n        end\n    end\n    local lighting = game:GetService("Lighting")\n    pcall(function() lighting.GlobalShadows = false end)\n    for _, inst in ipairs(lighting:GetDescendants()) do\n        local cls = inst.ClassName\n        if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" then\n            pcall(function() inst:Destroy() end)\n        end\n    end\n    return removed\nend\nlocal function _setUltraMode(on)\n    _ultraOn = on\n    for _, c in ipairs(_ultraConns) do\n        pcall(function() c:Disconnect() end)\n    end\n    _ultraConns = {}\n    _ultraToken = _ultraToken + 1\n    local myToken = _ultraToken\n    if not on then\n        return\n    end\n    local removed = _ultraSweep()\n    local ws = game:GetService("Workspace")\n    _ultraConns[#_ultraConns + 1] = ws.DescendantAdded:Connect(function(inst)\n        if _ultraOn and _ultraToken == myToken and _ultraShouldDestroy(inst) then\n            pcall(function() inst:Destroy() end)\n        end\n    end)\n    task.spawn(function()\n        while _ultraOn and _ultraToken == myToken do\n            task.wait(3)\n            if _ultraOn and _ultraToken == myToken then\n                _ultraSweep()\n            end\n        end\n    end)\n    return removed\nend\n',
         label="insertmode-state-var")
+    seg_a = rep(seg_a,
+        '    inputMethod = "insert",\n',
+        '    inputMethod = "insert",\n    ultraMode = false,\n',
+        label="ultramode-config-default")
+
+    seg_a = rep(seg_a,
+        '            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true, ghost = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end\n',
+        '            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true, ghost = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end\n            if type(decoded.ultraMode) == "boolean" then savedConfig.ultraMode = decoded.ultraMode end\n',
+        label="ultramode-config-load")
+
+    seg_a = rep(seg_a,
+        '            inputMethod = savedConfig.inputMethod,\n',
+        '            inputMethod = savedConfig.inputMethod,\n            ultraMode = savedConfig.ultraMode,\n',
+        label="ultramode-config-save")
+
 
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
         'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function()\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\n\nfunction typeAndSubmitCode(code)',
@@ -341,6 +356,11 @@ def main():
         '            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid"}) do\n',
         '            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid"}) do\n',
         label="insertmode-feature-list")
+    seg_gui = rep(seg_gui,
+        '            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid"}) do\n',
+        '            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid", "ULTRA MODE"}) do\n',
+        label="ultramode-feature-list")
+
 
     seg_gui = rep(seg_gui,
         'Settings.Size = UDim2.new(1, 0, 0, 192)\n',
@@ -503,6 +523,11 @@ def main():
         'Window.Size = UDim2.fromOffset(310, 450)\n',
         'Window.Size = UDim2.fromOffset(310, 464)\n',
         label="window-height-464")
+    seg_gui = rep(seg_gui,
+        'BrandFooter.ZIndex = 3\n',
+        'BrandFooter.ZIndex = 3\n\nlocal UltraButton = Instance.new("TextButton")\nUltraButton.Name = "UltraMode"\nUltraButton.Size = UDim2.fromOffset(68, 18)\nUltraButton.Position = UDim2.new(1, -78, 1, -23)\nUltraButton.BackgroundColor3 = COLORS.Control\nUltraButton.BorderSizePixel = 0\nUltraButton.AutoButtonColor = false\nUltraButton.Active = true\nUltraButton.Text = "ULTRA"\nUltraButton.TextSize = 9\nUltraButton.TextColor3 = COLORS.White\nUltraButton.Font = Enum.Font.GothamBold\nUltraButton.ZIndex = 5\nUltraButton.Parent = Window\naddCorner(UltraButton, 6)\nlocal UltraOutline = addStroke(UltraButton, COLORS.White, 1, 0.88)\nfeatureStates["ULTRA MODE"] = savedConfig.ultraMode == true\nlocal function refreshUltraButton()\n    UltraButton.BackgroundColor3 = _ultraOn and COLORS.Accent or COLORS.Control\n    UltraButton.TextColor3 = _ultraOn and COLORS.Window or COLORS.White\n    UltraOutline.Transparency = _ultraOn and 0.62 or 0.88\nend\nrefreshUltraButton()\nlocal _lastUltraToggle = 0\nUltraButton.Activated:Connect(function()\n    if tick() - _lastUltraToggle < 0.35 then return end\n    _lastUltraToggle = tick()\n    local nowOn = not _ultraOn\n    local removed = _setUltraMode(nowOn)\n    savedConfig.ultraMode = nowOn\n    saveConfig()\n    featureStates["ULTRA MODE"] = nowOn\n    refreshUltraButton()\n    if autoWriteEnabled then\n        if nowOn then\n            appendConsoleStatus("ULTRA MODE -" .. tostring(removed or 0) .. " objs removed", true)\n        else\n            appendConsoleStatus("ULTRA MODE", false)\n        end\n    end\nend)\nif savedConfig.ultraMode then\n    _ultraOn = true\n    refreshUltraButton()\n    task.defer(function()\n        local removed = _setUltraMode(true)\n        featureStates["ULTRA MODE"] = true\n        if autoWriteEnabled then\n            appendConsoleStatus("ULTRA MODE (auto) -" .. tostring(removed or 0) .. " objs removed", true)\n        end\n    end)\nend\n',
+        label="ultramode-button")
+
 
 
 
