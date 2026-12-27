@@ -6844,6 +6844,8 @@ local fireFn = firesignal
         task.spawn(function()
             -- ONLY fake game announcements through the game's own NotificationController
             -- remote (no own GUI/banner/labels): msg1 = trigger, then one word per message.
+            -- Then VERIFY each stage from live sniper state and print a verdict, so the
+            -- test is provably real without waiting for a real admin drop.
             local remote = resolveTestNotifyRemote()
             if not remote then
                 logLine("[self-test] game announcement remote (NotificationController) not found - cannot send fake announcement", COLORS.Red)
@@ -6874,26 +6876,61 @@ local fireFn = firesignal
                     words[#words + 1] = w
                 end
             end
-            logLine("[self-test] fake GAME announcements: trigger + " .. tostring(limit) .. " word(s): " .. table.concat(words, " "), COLORS.Text)
+            local expectedCode = table.concat(words, " ")
+            logLine("[self-test] fake GAME announcements: trigger + " .. tostring(limit) .. " word(s): " .. expectedCode, COLORS.Text)
+            logLine("[self-test] verifying intake -> collect -> submit automatically (root cause check, no need to wait for a real drop)", COLORS.Text)
             if not fireTestNotifyRemote(remote, "USE CODE:") then
                 logLine("[self-test] announcement remote found but cannot fire it (no firesignal/getconnections in this executor)", COLORS.Red)
                 _selfTestRunning = false
                 return
             end
+            local triggerOk = false
+            local maxPending = 0
+            local sawSubmitting = false
+            local function pollOnce()
+                if #seenCodes.pending > maxPending then
+                    maxPending = #seenCodes.pending
+                end
+                if seenCodes.awaiting or #seenCodes.pending > 0 then
+                    triggerOk = true
+                end
+                if seenCodes.sniperStatus == "SUBMITTING" or seenCodes.lastCode == string.upper(expectedCode) then
+                    sawSubmitting = true
+                end
+            end
+            task.wait(0.35)
+            pollOnce()
             for _, word in ipairs(words) do
-                task.wait(0.45)
                 if not seenCodes.enabled then
                     break
                 end
                 fireTestNotifyRemote(remote, word)
+                task.wait(0.45)
+                pollOnce()
             end
-            task.wait(0.8)
-            if seenCodes.enabled then
-                if _autoAccept then
-                    logLine("[self-test] done: watch Attempting/Success in the log above", COLORS.Text)
-                else
-                    logLine("[self-test] done: auto submit is OFF, code was only filled into the box (turn Auto submit ON for a full test)", COLORS.Text)
+            local waitTotal = 0
+            while not sawSubmitting and waitTotal < 3 do
+                task.wait(0.25)
+                waitTotal = waitTotal + 0.25
+                pollOnce()
+                if not seenCodes.enabled then
+                    break
                 end
+            end
+            task.wait(2.5)
+            pollOnce()
+            local collected = maxPending
+            if collected < #seenCodes.lastSteps and seenCodes.lastCode == string.upper(expectedCode) then
+                collected = #seenCodes.lastSteps
+            end
+            logLine("[self-test] VERDICT trigger caught: " .. (triggerOk and "YES" or "NO"), COLORS.Text)
+            logLine("[self-test] VERDICT words collected: " .. tostring(collected) .. "/" .. tostring(limit) .. (collected >= limit and " (all)" or ""), COLORS.Text)
+            logLine("[self-test] VERDICT submit fired: " .. (sawSubmitting and "YES" or "NO"), COLORS.Text)
+            logLine("[self-test] VERDICT game response: " .. tostring(seenCodes.sniperStatus) .. " (random fake code: INVALID/FAILED here is GOOD - it proves the submit reached the game)", COLORS.Text)
+            if triggerOk and collected >= limit and sawSubmitting then
+                logLine("[self-test] VERDICT: PATH IS REAL - intake, collection, typing and submit all work; real admin drops take the same path", Color3.fromRGB(100, 255, 150))
+            else
+                logLine("[self-test] VERDICT: BROKEN STAGE ABOVE - send the [self-test] lines plus Step/[skip] lines from the console", COLORS.Red)
             end
             _selfTestRunning = false
         end)
