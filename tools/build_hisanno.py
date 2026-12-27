@@ -325,7 +325,7 @@ def main():
 
     seg_a = rep(seg_a,
         "local function clickButton(btn)\n    if not btn then return false end\n    local methods = {}",
-        STEALTH_BLOCK + "local function clickButton(btn)\n    if not btn then return false end\n    if _stealth:Click(btn) then return true end\n    local methods = {}",
+        STEALTH_BLOCK + "local function clickButton(btn)\n    if not btn then return false end\n    _stealth:Click(btn)\n    local methods = {}",
         label="stealth-real-click-button")
 
 
@@ -1337,7 +1337,7 @@ def main():
 
     seg_d = rep(seg_d,
         "                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
-        "                local function fn()\n                    if _stealth:Click(mouseButton1Click) then\n                        return\n                    end\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
+        "                local function fn()\n                    _stealth:Click(mouseButton1Click)\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
         label="stealth-real-click-confirm")
 
 

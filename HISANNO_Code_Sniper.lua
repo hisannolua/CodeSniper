@@ -605,7 +605,7 @@ end
 
 local function clickButton(btn)
 if not btn then return false end
-if _stealth:Click(btn) then return true end
+_stealth:Click(btn)
 local methods = {}
     
 methods[#methods+1] = function() btn.MouseButton1Click:Fire() end
@@ -6101,9 +6101,7 @@ end
 return
 end
 local function fn()
-if _stealth:Click(mouseButton1Click) then
-return
-end
+_stealth:Click(mouseButton1Click)
 pcall(function()
 mouseButton1Click:Activate()
 end)
