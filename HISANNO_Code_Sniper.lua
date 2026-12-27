@@ -632,7 +632,7 @@ if not pcall(function() GUI.Parent = game.CoreGui end) then GUI.Parent = playerG
 
 local Window = Instance.new("Frame")
 Window.Name = "Window"
-Window.Size = UDim2.fromOffset(310, 450)
+Window.Size = UDim2.fromOffset(310, 464)
 Window.AnchorPoint = Vector2.new(1, 0)
 Window.Position = UDim2.new(1, -8, 0, 8)
 Window.BackgroundColor3 = COLORS.Window
@@ -700,11 +700,13 @@ local CONSOLE_COLORS = {
     Cyan = "rgb(101,174,183)",
 }
 
+local _consoleFollow = true
 local function scrollConsoleToBottom()
     task.defer(function()
         task.wait()
         if not Console then return end
         if updateConsoleCanvas then updateConsoleCanvas() end
+        if not _consoleFollow then return end
         local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)
         Console.CanvasPosition = Vector2.new(0, bottom)
     end)
@@ -1040,7 +1042,7 @@ TestButton.Activated:Connect(onTestButton)
 Console = Instance.new("ScrollingFrame")
 Console.Name = "Console"
 Console.Size = UDim2.new(1, -34, 0, 127)
-Console.Position = UDim2.fromOffset(17, 298)
+Console.Position = UDim2.fromOffset(17, 312)
 Console.BackgroundColor3 = COLORS.Log
 Console.BorderSizePixel = 0
 Console.ClipsDescendants = true
@@ -1087,8 +1089,12 @@ updateConsoleCanvas = function()
 end
 ConsoleOutput:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateConsoleCanvas)
 task.defer(updateConsoleCanvas)
+Console:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+    local gap = Console.AbsoluteCanvasSize.Y - (Console.CanvasPosition.Y + Console.AbsoluteWindowSize.Y)
+    _consoleFollow = gap <= 48
+end)
 
-local BrandFooter = makeLabel(Window, "BrandFooter", "HISANNO", UDim2.fromOffset(140, 19), UDim2.new(0.5, -70, 0, 384), 10, COLORS.White, Enum.Font.GothamBold)
+local BrandFooter = makeLabel(Window, "BrandFooter", "HISANNO", UDim2.fromOffset(140, 14), UDim2.new(0.5, -70, 0, 298), 10, COLORS.White, Enum.Font.GothamBold)
 BrandFooter.TextXAlignment = Enum.TextXAlignment.Center
 BrandFooter.BackgroundColor3 = COLORS.Window
 BrandFooter.BackgroundTransparency = 1

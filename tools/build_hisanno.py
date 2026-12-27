@@ -464,6 +464,31 @@ def main():
         'local TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))\n',
         'local InsertCard = makeCard("InputMethod", UDim2.fromOffset(17, 191), UDim2.fromOffset(276, 38))\nmakeLabel(InsertCard, "Title", "Input method", UDim2.new(1, -160, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)\nlocal MethodButton = Instance.new("TextButton")\nMethodButton.Name = "Method"\nMethodButton.Size = UDim2.fromOffset(132, 24)\nMethodButton.Position = UDim2.new(1, -144, 0.5, -12)\nMethodButton.BackgroundColor3 = COLORS.Control\nMethodButton.BorderSizePixel = 0\nMethodButton.AutoButtonColor = false\nMethodButton.Active = true\nMethodButton.Text = _inputMethodNames[_inputMethod] or "Insert rest"\nMethodButton.TextSize = 11\nMethodButton.TextColor3 = COLORS.White\nMethodButton.Font = Enum.Font.GothamBold\nMethodButton.ZIndex = 5\nMethodButton.Parent = InsertCard\naddCorner(MethodButton, 6)\naddStroke(MethodButton, COLORS.White, 1, 0.88)\nMethodButton.Activated:Connect(function()\n    local idx = table.find(_inputMethods, _inputMethod) or 1\n    _inputMethod = _inputMethods[idx % #_inputMethods + 1]\n    MethodButton.Text = _inputMethodNames[_inputMethod]\n    savedConfig.inputMethod = _inputMethod\n    savedConfig.insertMode = _inputMethod == "insert"\n    saveConfig()\nend)\n\nlocal TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))\n',
         label="insertmode-card")
+    seg_gui = rep(seg_gui,
+        'local function scrollConsoleToBottom()\n    task.defer(function()\n        task.wait()\n        if not Console then return end\n        if updateConsoleCanvas then updateConsoleCanvas() end\n        local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)\n        Console.CanvasPosition = Vector2.new(0, bottom)\n    end)\nend\n',
+        'local _consoleFollow = true\nlocal function scrollConsoleToBottom()\n    task.defer(function()\n        task.wait()\n        if not Console then return end\n        if updateConsoleCanvas then updateConsoleCanvas() end\n        if not _consoleFollow then return end\n        local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)\n        Console.CanvasPosition = Vector2.new(0, bottom)\n    end)\nend\n',
+        label="console-follow-tail")
+
+    seg_gui = rep(seg_gui,
+        'ConsoleOutput:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateConsoleCanvas)\ntask.defer(updateConsoleCanvas)\n',
+        'ConsoleOutput:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateConsoleCanvas)\ntask.defer(updateConsoleCanvas)\nConsole:GetPropertyChangedSignal("CanvasPosition"):Connect(function()\n    local gap = Console.AbsoluteCanvasSize.Y - (Console.CanvasPosition.Y + Console.AbsoluteWindowSize.Y)\n    _consoleFollow = gap <= 48\nend)\n',
+        label="console-follow-signal")
+
+    seg_gui = rep(seg_gui,
+        'Console.Position = UDim2.fromOffset(17, 298)\n',
+        'Console.Position = UDim2.fromOffset(17, 312)\n',
+        label="console-position-312")
+
+    seg_gui = rep(seg_gui,
+        'local BrandFooter = makeLabel(Window, "BrandFooter", "HISANNO", UDim2.fromOffset(140, 19), UDim2.new(0.5, -70, 0, 384), 10, COLORS.White, Enum.Font.GothamBold)\n',
+        'local BrandFooter = makeLabel(Window, "BrandFooter", "HISANNO", UDim2.fromOffset(140, 14), UDim2.new(0.5, -70, 0, 298), 10, COLORS.White, Enum.Font.GothamBold)\n',
+        label="brandfooter-above-console")
+
+    seg_gui = rep(seg_gui,
+        'Window.Size = UDim2.fromOffset(310, 450)\n',
+        'Window.Size = UDim2.fromOffset(310, 464)\n',
+        label="window-height-464")
+
 
 
     # ================================================================ SEG B
