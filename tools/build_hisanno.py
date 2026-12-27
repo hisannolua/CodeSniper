@@ -1915,8 +1915,114 @@ def main():
     assert "HISANNO CODE SNIPER" in out
     assert "HISANNOCodeSniperUI" in out
 
+    out = _minify(out)
+    print(f"minified: {len(out.splitlines())} lines, bytes: {len(out.encode())}")
     OUT_PATH.write_text(out, encoding="utf-8")
     print(f"wrote {OUT_PATH}")
+
+
+def _strip_comments(s):
+    out = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if s.startswith('--', i):
+            j = i + 2
+            long_comment = False
+            if j < n and s[j] == '[':
+                k = j + 1
+                while k < n and s[k] == '=':
+                    k += 1
+                if k < n and s[k] == '[':
+                    end = ']' + '=' * (k - j - 1) + ']'
+                    e = s.index(end, k + 1) + len(end)
+                    out.append('\n' * s[i:e].count('\n'))
+                    i = e
+                    long_comment = True
+            if long_comment:
+                continue
+            j = s.find('\n', i)
+            if j == -1:
+                break
+            i = j
+            continue
+        if c in ('"', "'"):
+            j = i + 1
+            while j < n:
+                if s[j] == '\\':
+                    j += 2
+                    continue
+                if s[j] == c:
+                    j += 1
+                    break
+                if s[j] == '\n':
+                    break
+                j += 1
+            out.append(s[i:j])
+            i = j
+            continue
+        if c == '[':
+            k = i + 1
+            while k < n and s[k] == '=':
+                k += 1
+            if k < n and s[k] == '[':
+                end = ']' + '=' * (k - i - 1) + ']'
+                e = s.index(end, k + 1) + len(end)
+                out.append(s[i:e])
+                i = e
+                continue
+        out.append(c)
+        i += 1
+    return ''.join(out)
+
+
+def _dedent(s):
+    spans = []
+    i, n = 0, len(s)
+    while i < n:
+        c = s[i]
+        if c in ('"', "'"):
+            j = i + 1
+            while j < n:
+                if s[j] == '\\':
+                    j += 2
+                    continue
+                if s[j] == c or s[j] == '\n':
+                    j += 1
+                    break
+                j += 1
+            i = j
+            continue
+        if c == '[':
+            k = i + 1
+            while k < n and s[k] == '=':
+                k += 1
+            if k < n and s[k] == '[':
+                end = ']' + '=' * (k - i - 1) + ']'
+                e = s.index(end, k + 1) + len(end)
+                spans.append((i, e))
+                i = e
+                continue
+        i += 1
+
+    def inside(idx):
+        return any(a < idx < b for a, b in spans)
+
+    out = []
+    pos = 0
+    for ln in s.split('\n'):
+        stripped = ln.lstrip(' \t')
+        lead = len(ln) - len(stripped)
+        if stripped and not inside(pos + lead):
+            out.append(stripped)
+        else:
+            out.append(ln)
+        pos += len(ln) + 1
+    return '\n'.join(out)
+
+
+def _minify(s):
+    return _dedent(_strip_comments(s))
 
 
 if __name__ == "__main__":
