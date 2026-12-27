@@ -31,6 +31,7 @@ local savedConfig = {
     riddleSolver = false,
     spamSubmit = false,
     insertMode = true,
+    inputMethod = "insert",
     fastRedeem = true,
     logAll = true,
 }
@@ -51,6 +52,7 @@ pcall(function()
             if type(decoded.fastRedeem) == "boolean" then savedConfig.fastRedeem = decoded.fastRedeem end
             if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end
             if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end
+            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
         end
         end
     end
@@ -69,6 +71,7 @@ local function saveConfig()
             fastRedeem = savedConfig.fastRedeem,
             logAll = savedConfig.logAll,
             insertMode = savedConfig.insertMode,
+            inputMethod = savedConfig.inputMethod,
         }))
     end)
 end
@@ -79,6 +82,9 @@ local _focused              = nil
 local _lastBox              = nil
 local _autoAccept           = savedConfig.autoSubmit
 local _insertMode           = savedConfig.insertMode ~= false
+local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
+local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote"}
+local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote"}
 local _submitAfter          = savedConfig.submitAfter
 local _lastWatchedBox       = nil
 local _boxTextConn          = nil
@@ -349,24 +355,38 @@ local function humanTypeIntoBox(box, code)
             return false
         end
     end
+    local chunkSize = 3
     local typeUntil = #code
-    if _insertMode then
+    if _inputMethod == "insert" then
         local firstSpace = string.find(code, " ", 1, true)
         if firstSpace then
             typeUntil = firstSpace - 1
         end
+    elseif _inputMethod == "perchar" or _inputMethod == "focused" then
+        chunkSize = 1
     end
-    local i = prefix + 1
-    while i <= typeUntil do
-        typed = string.sub(code, 1, math.min(i + 2, typeUntil))
-        pcall(function() box.Text = typed end)
-        task.wait(0.001 + math.random() * 0.002)
+    if _inputMethod == "focused" then
+        pcall(function() box:CaptureFocus() end)
+        task.wait(0.05 + math.random() * 0.1)
         if myToken ~= _humanTypeToken then
             return false
         end
-        i = i + 3
     end
-    if _insertMode and typeUntil < #code then
+    local i = prefix + 1
+    while i <= typeUntil do
+        typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))
+        pcall(function() box.Text = typed end)
+        if _inputMethod == "focused" then
+            task.wait(0.025 + math.random() * 0.035)
+        else
+            task.wait(0.001 + math.random() * 0.002)
+        end
+        if myToken ~= _humanTypeToken then
+            return false
+        end
+        i = i + chunkSize
+    end
+    if _inputMethod == "insert" and typeUntil < #code then
         task.wait(0.001 + math.random() * 0.002)
         if myToken ~= _humanTypeToken then
             return false
@@ -376,6 +396,36 @@ local function humanTypeIntoBox(box, code)
     end
     task.wait(0.002 + math.random() * 0.004)
     return myToken == _humanTypeToken
+end
+
+local _redeemRemote = nil
+local function _tryRemoteRedeem(code)
+    if not _redeemRemote then
+        local rs = ReplicatedStorage
+        if not rs then
+            local okRs, gotRs = pcall(function() return game:GetService("ReplicatedStorage") end)
+            if okRs then
+                rs = gotRs
+            end
+        end
+        if rs then
+            local packages = rs:FindFirstChild("Packages")
+            local net = packages and packages:FindFirstChild("Net")
+            _redeemRemote = (net and net:FindFirstChild("RF_RedeemCode")) or (packages and packages:FindFirstChild("RF_RedeemCode", true)) or rs:FindFirstChild("RF_RedeemCode", true)
+        end
+    end
+    if not _redeemRemote then
+        return false, "RF_RedeemCode not found"
+    end
+    local okCall, res = pcall(function() return _redeemRemote:InvokeServer(code) end)
+    if not okCall then
+        _redeemRemote = nil
+        return false, tostring(res)
+    end
+    if res == false then
+        return false, "remote returned false"
+    end
+    return true, res
 end
 
 function typeAndSubmitCode(code)
@@ -750,7 +800,7 @@ local function toggleAutoWrite()
     if ConsoleOutput then
         if autoWriteEnabled then
             ConsoleOutput.Text = '<font color="' .. CONSOLE_COLORS.Amber .. '">&gt;</font> <font color="' .. CONSOLE_COLORS.Dim .. '">scanning for codes...</font>'
-            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid", "Insert rest"}) do
+            for _, featureName in ipairs({"Auto submit", "Riddle solver", "Retype invalid"}) do
                 if featureStates[featureName] then appendConsoleStatus(featureName, true) end
             end
         else
@@ -934,11 +984,30 @@ local RetypeState = makeStateButton(RetypeCard, _retypeInvalid, "Retype invalid"
 end)
 RetypeState.Position = UDim2.new(1, -50, 0.5, -10)
 
-local InsertCard = makeCard("InsertRest", UDim2.fromOffset(17, 191), UDim2.fromOffset(276, 38))
-makeLabel(InsertCard, "Title", "Insert rest (fast)", UDim2.new(1, -65, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
-makeStateButton(InsertCard, _insertMode, "Insert rest", function(state)
-    _insertMode = state
-    savedConfig.insertMode = state
+local InsertCard = makeCard("InputMethod", UDim2.fromOffset(17, 191), UDim2.fromOffset(276, 38))
+makeLabel(InsertCard, "Title", "Input method", UDim2.new(1, -160, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
+local MethodButton = Instance.new("TextButton")
+MethodButton.Name = "Method"
+MethodButton.Size = UDim2.fromOffset(132, 24)
+MethodButton.Position = UDim2.new(1, -144, 0.5, -12)
+MethodButton.BackgroundColor3 = COLORS.Control
+MethodButton.BorderSizePixel = 0
+MethodButton.AutoButtonColor = false
+MethodButton.Active = true
+MethodButton.Text = _inputMethodNames[_inputMethod] or "Insert rest"
+MethodButton.TextSize = 11
+MethodButton.TextColor3 = COLORS.White
+MethodButton.Font = Enum.Font.GothamBold
+MethodButton.ZIndex = 5
+MethodButton.Parent = InsertCard
+addCorner(MethodButton, 6)
+addStroke(MethodButton, COLORS.White, 1, 0.88)
+MethodButton.Activated:Connect(function()
+    local idx = table.find(_inputMethods, _inputMethod) or 1
+    _inputMethod = _inputMethods[idx % #_inputMethods + 1]
+    MethodButton.Text = _inputMethodNames[_inputMethod]
+    savedConfig.inputMethod = _inputMethod
+    savedConfig.insertMode = _inputMethod == "insert"
     saveConfig()
 end)
 
@@ -5482,6 +5551,16 @@ local fireFn = firesignal
         logLine("Attempting: \"" .. val .. "\"", Color3.fromRGB(100, 200, 255))
         task.spawn(function()
             pcall(function()
+                if _inputMethod == "remote" then
+                    local okRemote, remoteInfo = _tryRemoteRedeem(val)
+                    if okRemote then
+                        setSniperResult(true, val)
+                        logLine("[remote] Redeemed via RF_RedeemCode: " .. val, Color3.fromRGB(120, 220, 150))
+                        return
+                    end
+                    logLine("[remote] " .. tostring(remoteInfo) .. " - typing into box", Color3.fromRGB(130, 130, 130))
+                end
+                local result = LocalPlayer:FindFirstChild("PlayerGui")
                 local result = LocalPlayer:FindFirstChild("PlayerGui")
                 local flag = result and result:FindFirstChild("Codes")
                 if not flag then
