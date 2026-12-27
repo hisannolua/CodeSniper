@@ -88,7 +88,7 @@ local _insertMode           = savedConfig.insertMode ~= false
 local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
 local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}
 local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}
-local _ultraF = { On = false, Token = 0, Conns = {}, DestroyClasses = { Decal = true, Texture = true, SurfaceAppearance = true, ParticleEmitter = true, Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Sound = true, BillboardGui = true, SurfaceGui = true, SpecialMesh = true, Mesh = true, Tool = true, Animation = true, Clouds = true, ForceField = true, Highlight = true, SelectionBox = true, SelectionSphere = true, ReflectionProbe = true, Atmosphere = true, Sky = true, BloomEffect = true, BlurEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, SpringConstraint = true, AlignPosition = true, AlignOrientation = true, RopeConstraint = true, RodConstraint = true, HingeConstraint = true, CylindricalConstraint = true, PrismaticConstraint = true, BallSocketConstraint = true, BodyVelocity = true, BodyGyro = true, BodyPosition = true, BodyForce = true, BodyAngularVelocity = true, VectorForce = true, LinearVelocity = true, AngularVelocity = true, Torque = true, Explosion = true, Shirt = true, Pants = true } }
+local _ultraF = { On = false, Token = 0, Conns = {}, DestroyClasses = { Decal = true, Texture = true, SurfaceAppearance = true, ParticleEmitter = true, Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Sound = true, BillboardGui = true, SurfaceGui = true, SpecialMesh = true, Mesh = true, Tool = true, Animation = true, Clouds = true, ForceField = true, Highlight = true, SelectionBox = true, SelectionSphere = true, ReflectionProbe = true, Atmosphere = true, Sky = true, BloomEffect = true, BlurEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, SpringConstraint = true, AlignPosition = true, AlignOrientation = true, RopeConstraint = true, RodConstraint = true, HingeConstraint = true, CylindricalConstraint = true, PrismaticConstraint = true, BallSocketConstraint = true, BodyVelocity = true, BodyGyro = true, BodyPosition = true, BodyForce = true, BodyAngularVelocity = true, VectorForce = true, LinearVelocity = true, AngularVelocity = true, Torque = true, Explosion = true, Shirt = true, Pants = true, UIGradient = true, UIStroke = true } }
 function _ultraF.IsProtected(inst)
 local char = nil
 pcall(function()
@@ -124,7 +124,7 @@ return pc == "PlayerGui" or pc == "PlayerScripts" or pc == "Workspace" or pc == 
 end
 function _ultraF.IsAnimScript(o)
 local nm = string.lower(o.Name or "")
-if string.find(nm, "entry", 1, true) or string.find(nm, "board", 1, true) or string.find(nm, "leader", 1, true) then
+if string.find(nm, "entry", 1, true) or string.find(nm, "board", 1, true) or string.find(nm, "leader", 1, true) or string.find(nm, "shop", 1, true) or string.find(nm, "store", 1, true) or string.find(nm, "buy", 1, true) then
 return false
 end
 local anc = o.Parent
@@ -138,13 +138,49 @@ end
 if string.find(nm, "anim", 1, true) then
 return true
 end
-local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag", "scale", "cutscene"}
+local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag", "scale", "cutscene", "icon"}
 for _, pat in ipairs(pats) do
 if string.find(nm, pat, 1, true) then
 return true
 end
 end
 return false
+end
+function _ultraF.IsCreature(o)
+local p = o
+local steps = 0
+local creature = false
+while p ~= nil and steps < 6 do
+local nm = string.lower(p.Name or "")
+if string.find(nm, "brainrot", 1, true) or string.find(nm, "animal", 1, true) then
+creature = true
+break
+end
+if p.ClassName == "Model" and p.FindFirstChildOfClass then
+local hum = p:FindFirstChildOfClass("Humanoid")
+if hum then
+creature = true
+break
+end
+end
+p = p.Parent
+steps = steps + 1
+end
+if not creature then
+return false
+end
+local okIn, inside = pcall(function()
+local lp = Players and Players.LocalPlayer
+local char = lp and lp.Character
+if not char then
+return false
+end
+return o:IsDescendantOf(char)
+end)
+if okIn and inside then
+return false
+end
+return true
 end
 function _ultraF.FreezeInst(o)
 local cls = o.ClassName
@@ -156,8 +192,28 @@ pcall(function() tr:Stop(0) end)
 pcall(function() tr:Destroy() end)
 end
 end
+elseif cls == "ViewportFrame" then
+if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") then
+local okDesc, desc = pcall(function() return o:GetDescendants() end)
+if okDesc and desc then
+for _, d in ipairs(desc) do
+local dc = d.ClassName
+if dc == "Animator" then
+_ultraF.FreezeInst(d)
+elseif dc == "LocalScript" then
+if not _ultraF.IsServiceLevel(d) then
+pcall(function() d.Enabled = false end)
+end
+elseif dc == "MeshPart" then
+if d.TextureID ~= "" then
+pcall(function() d.TextureID = "" end)
+end
+end
+end
+end
+end
 elseif cls == "LocalScript" then
-if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) and _ultraF.IsAnimScript(o) then
+if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) and (_ultraF.IsAnimScript(o) or _ultraF.IsCreature(o)) then
 pcall(function() o.Enabled = false end)
 end
 end
@@ -234,7 +290,7 @@ removed = removed + 1
 end
 else
 local icls = inst.ClassName
-if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" then
+if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" or icls == "ViewportFrame" then
 pcall(function()
 _ultraF.FreezeInst(inst)
 if icls == "MeshPart" then
@@ -243,6 +299,9 @@ inst.CollisionFidelity = hullF
 end
 if perfF and inst.RenderFidelity ~= perfF then
 inst.RenderFidelity = perfF
+end
+if inst.TextureID ~= "" and _ultraF.IsCreature(inst) then
+inst.TextureID = ""
 end
 end
 end)
@@ -326,7 +385,7 @@ if _ultraF.ShouldDestroy(inst) then
 pcall(function() inst:Destroy() end)
 else
 local icls = inst.ClassName
-if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" then
+if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" or icls == "ViewportFrame" then
 pcall(function()
 _ultraF.FreezeInst(inst)
 if icls == "MeshPart" then
@@ -335,6 +394,9 @@ inst.CollisionFidelity = Enum.CollisionFidelity.Hull
 end
 if Enum and Enum.RenderFidelity and inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
 inst.RenderFidelity = Enum.RenderFidelity.Performance
+end
+if inst.TextureID ~= "" and _ultraF.IsCreature(inst) then
+inst.TextureID = ""
 end
 end
 end)
