@@ -52,7 +52,7 @@ pcall(function()
             if type(decoded.fastRedeem) == "boolean" then savedConfig.fastRedeem = decoded.fastRedeem end
             if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end
             if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end
-            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
+            if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true, ghost = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
         end
         end
     end
@@ -83,8 +83,8 @@ local _lastBox              = nil
 local _autoAccept           = savedConfig.autoSubmit
 local _insertMode           = savedConfig.insertMode ~= false
 local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
-local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo"}
-local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01"}
+local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}
+local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}
 local _submitAfter          = savedConfig.submitAfter
 local _lastWatchedBox       = nil
 local _boxTextConn          = nil
@@ -340,7 +340,7 @@ local function humanTypeIntoBox(box, code)
     if myToken ~= _humanTypeToken then
         return false
     end
-    if _inputMethod == "turbo" then
+    if _inputMethod == "turbo" or _inputMethod == "ghost" then
         pcall(function() box.Text = code end)
         task.wait(0.001 + math.random() * 0.002)
         return myToken == _humanTypeToken
@@ -5576,7 +5576,7 @@ local fireFn = firesignal
         logLine("Attempting: \"" .. val .. "\"", Color3.fromRGB(100, 200, 255))
         task.spawn(function()
             pcall(function()
-                if _inputMethod == "remote" then
+                if _inputMethod == "remote" or _inputMethod == "ghost" then
                     local okRemote, remoteInfo = _tryRemoteRedeem(val)
                     if okRemote then
                         setSniperResult(true, val)
@@ -5646,10 +5646,9 @@ local fireFn = firesignal
                         end)
                     end
                 end
-                if seenCodes.spam then
-                    for val = 1, 20 do
+                if seenCodes.spam or _inputMethod == "turbo" or _inputMethod == "ghost" then
+                    for _i = 1, 20 do
                         fn()
-                        task.wait(0.03)
                     end
                 else
                     fn()
