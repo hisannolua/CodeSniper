@@ -219,11 +219,30 @@ if not root then
 return 0
 end
 local removed = 0
+local hullF = Enum and Enum.CollisionFidelity and Enum.CollisionFidelity.Hull or nil
+local perfF = Enum and Enum.RenderFidelity and Enum.RenderFidelity.Performance or nil
 local descendants = root:GetDescendants()
 for _, inst in ipairs(descendants) do
-if inst.Parent ~= nil and _ultraF.ShouldDestroy(inst) then
+if inst.Parent ~= nil then
+if _ultraF.ShouldDestroy(inst) then
 if pcall(function() inst:Destroy() end) then
 removed = removed + 1
+end
+else
+local icls = inst.ClassName
+if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" then
+pcall(function()
+_ultraF.FreezeInst(inst)
+if icls == "MeshPart" then
+if hullF and inst.CollisionFidelity ~= hullF then
+inst.CollisionFidelity = hullF
+end
+if perfF and inst.RenderFidelity ~= perfF then
+inst.RenderFidelity = perfF
+end
+end
+end)
+end
 end
 end
 end
@@ -236,6 +255,7 @@ pcall(function()
 ws.Terrain.WaterWaveSize = 0
 ws.Terrain.WaterWaveSpeed = 0
 ws.Terrain.WaterTransparency = 1
+ws.Terrain.Decoration = false
 end)
 pcall(function()
 local cam = ws.CurrentCamera
@@ -244,7 +264,18 @@ cam.CameraType = Enum.CameraType.Custom
 end
 end)
 local lighting = game:GetService("Lighting")
-pcall(function() lighting.GlobalShadows = false end)
+pcall(function()
+lighting.GlobalShadows = false
+lighting.EnvironmentDiffuseScale = 0
+lighting.EnvironmentSpecularScale = 0
+end)
+pcall(function() lighting.Technology = Enum.Technology.Voxel end)
+pcall(function()
+local rend = settings().Rendering
+if rend.QualityLevel ~= Enum.QualityLevel.Level01 then
+rend.QualityLevel = Enum.QualityLevel.Level01
+end
+end)
 for _, inst in ipairs(lighting:GetDescendants()) do
 local cls = inst.ClassName
 if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or _ultraF.ShouldDestroy(inst) then
@@ -263,12 +294,6 @@ end
 end)
 pcall(function()
 removed = removed + _ultraF.SweepRoot(game:GetService("StarterGui"))
-end)
-pcall(function() _ultraF.FreezeAnimations(ws) end)
-pcall(function()
-local lp2 = Players and Players.LocalPlayer
-local pg2 = lp2 and lp2:FindFirstChildOfClass("PlayerGui")
-_ultraF.FreezeAnimations(pg2)
 end)
 pcall(function() _ultraF.FreezeAnimations(game:GetService("PlayerScripts")) end)
 pcall(function() _ultraF.CancelTweens() end)
@@ -296,7 +321,17 @@ if _ultraF.On and _ultraF.Token == myToken then
 if _ultraF.ShouldDestroy(inst) then
 pcall(function() inst:Destroy() end)
 else
-pcall(function() _ultraF.FreezeInst(inst) end)
+pcall(function()
+_ultraF.FreezeInst(inst)
+if inst.ClassName == "MeshPart" then
+if Enum and Enum.CollisionFidelity and inst.CollisionFidelity ~= Enum.CollisionFidelity.Hull then
+inst.CollisionFidelity = Enum.CollisionFidelity.Hull
+end
+if Enum and Enum.RenderFidelity and inst.RenderFidelity ~= Enum.RenderFidelity.Performance then
+inst.RenderFidelity = Enum.RenderFidelity.Performance
+end
+end
+end)
 end
 end
 end)
