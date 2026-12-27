@@ -586,6 +586,7 @@ if not vim then return false end
 local kc = self.keys[string.upper(ch)]
 if not kc then return false end
 pcall(function() vim:SendKeyEvent(kc, true, nil) end)
+task.wait(0.02 + math.random() * 0.03)
 pcall(function() vim:SendKeyEvent(kc, false, nil) end)
 return true
 end
@@ -764,10 +765,13 @@ task.wait(0.05 + math.random() * 0.1)
 if myToken ~= _humanTypeToken then
 return false
 end
-local realOk = true
+local curText = ""
+pcall(function() curText = box.Text or "" end)
+if curText ~= "" then
+pcall(function() box.Text = "" end)
+end
 for k = 1, #code do
 if not _stealth:Key(string.sub(code, k, k)) then
-realOk = false
 break
 end
 task.wait(0.025 + math.random() * 0.035)
@@ -775,7 +779,9 @@ if myToken ~= _humanTypeToken then
 return false
 end
 end
-if not realOk then
+local typedText = ""
+pcall(function() typedText = box.Text or "" end)
+if typedText ~= code then
 pcall(function() box.Text = code end)
 end
 task.wait(0.002 + math.random() * 0.004)
