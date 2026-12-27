@@ -108,12 +108,63 @@ local function _ultraIsProtected(inst)
     end
     return false
 end
+local function _ultraAncestorNamed(o, name)
+    local p = o
+    while p ~= nil do
+        if p.Name == name then return true end
+        p = p.Parent
+    end
+    return false
+end
+local function _ultraFreezeInst(o)
+    local cls = o.ClassName
+    if cls == "Animator" then
+        local ok, tracks = pcall(function() return o:GetPlayingAnimationTracks() end)
+        if ok and tracks then
+            for _, tr in ipairs(tracks) do
+                pcall(function() tr:Stop(0) end)
+                pcall(function() tr:Destroy() end)
+            end
+        end
+    elseif cls == "LocalScript" then
+        if not _ultraAncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraAncestorNamed(o, "Codes") then
+            pcall(function() o.Enabled = false end)
+        end
+    end
+end
+local function _ultraFreezeAnimations(root)
+    if not root then
+        return
+    end
+    local ok, desc = pcall(function() return root:GetDescendants() end)
+    if not ok or not desc then
+        return
+    end
+    for _, d in ipairs(desc) do
+        _ultraFreezeInst(d)
+    end
+end
+local function _ultraCancelTweens()
+    local ok, ts = pcall(function() return game:GetService("TweenService") end)
+    if not ok or not ts then
+        return
+    end
+    local ok2, tweens = pcall(function() return ts:GetTweens() end)
+    if ok2 and tweens then
+        for _, tw in ipairs(tweens) do
+            pcall(function() tw:Cancel() end)
+        end
+    end
+end
 local function _ultraShouldDestroy(inst)
     if _ultraIsProtected(inst) then
         return false
     end
+    if _ultraAncestorNamed(inst, "HISANNOCodeSniperUI") then
+        return false
+    end
     local cls = inst.ClassName
-    if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Attachment" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" then
+    if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Attachment" or cls == "Clouds" or cls == "ForceField" or cls == "Highlight" or cls == "SelectionBox" or cls == "SelectionSphere" or cls == "ReflectionProbe" or cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or cls == "SpringConstraint" or cls == "AlignPosition" or cls == "AlignOrientation" or cls == "RopeConstraint" or cls == "RodConstraint" or cls == "HingeConstraint" or cls == "CylindricalConstraint" or cls == "PrismaticConstraint" or cls == "BallSocketConstraint" or cls == "BodyVelocity" or cls == "BodyGyro" or cls == "BodyPosition" or cls == "BodyForce" or cls == "BodyAngularVelocity" or cls == "VectorForce" or cls == "LinearVelocity" or cls == "AngularVelocity" or cls == "Torque" or cls == "UIGradient" or cls == "UIScale" or cls == "UIStroke" then
         return true
     end
     local nm = string.lower(inst.Name or "")
@@ -172,6 +223,14 @@ local function _ultraSweep()
     pcall(function()
         removed = removed + _ultraSweepRoot(game:GetService("StarterGui"))
     end)
+    pcall(function() _ultraFreezeAnimations(ws) end)
+    pcall(function()
+        local lp2 = Players and Players.LocalPlayer
+        local pg2 = lp2 and lp2:FindFirstChildOfClass("PlayerGui")
+        _ultraFreezeAnimations(pg2)
+    end)
+    pcall(function() _ultraFreezeAnimations(game:GetService("PlayerScripts")) end)
+    _ultraCancelTweens()
     return removed
 end
 local function _setUltraMode(on)
@@ -192,8 +251,12 @@ local function _setUltraMode(on)
         end
         pcall(function()
             _ultraConns[#_ultraConns + 1] = root.DescendantAdded:Connect(function(inst)
-                if _ultraOn and _ultraToken == myToken and _ultraShouldDestroy(inst) then
-                    pcall(function() inst:Destroy() end)
+                if _ultraOn and _ultraToken == myToken then
+                    if _ultraShouldDestroy(inst) then
+                        pcall(function() inst:Destroy() end)
+                    else
+                        _ultraFreezeInst(inst)
+                    end
                 end
             end)
         end)
