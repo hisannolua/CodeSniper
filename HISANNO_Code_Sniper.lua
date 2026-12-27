@@ -113,7 +113,11 @@ local function _ultraShouldDestroy(inst)
         return false
     end
     local cls = inst.ClassName
-    if cls == "Model" or cls == "MeshPart" or cls == "Part" or cls == "UnionOperation" or cls == "CornerWedgePart" or cls == "WedgePart" or cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "Sound" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" then
+    if cls == "Decal" or cls == "Texture" or cls == "SurfaceAppearance" or cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Fire" or cls == "Smoke" or cls == "Sparkles" or cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" or cls == "Sound" or cls == "BillboardGui" or cls == "SurfaceGui" or cls == "SpecialMesh" or cls == "Mesh" or cls == "Tool" or cls == "Animation" or cls == "Attachment" then
+        return true
+    end
+    local nm = string.lower(inst.Name or "")
+    if string.find(nm, "cutscene", 1, true) then
         return true
     end
     return false
@@ -130,6 +134,12 @@ local function _ultraSweep()
         end
     end
     local lighting = game:GetService("Lighting")
+    pcall(function()
+        local cam = ws.CurrentCamera
+        if cam then
+            cam.CameraType = Enum.CameraType.Custom
+        end
+    end)
     pcall(function() lighting.GlobalShadows = false end)
     for _, inst in ipairs(lighting:GetDescendants()) do
         local cls = inst.ClassName
@@ -1243,7 +1253,7 @@ UltraButton.Activated:Connect(function()
     refreshUltraButton()
     if autoWriteEnabled then
         if nowOn then
-            appendConsoleStatus("ULTRA MODE -" .. tostring(removed or 0) .. " objs removed", true)
+            appendConsoleStatus("ULTRA MODE -" .. tostring(removed or 0) .. " decor removed", true)
         else
             appendConsoleStatus("ULTRA MODE", false)
         end
@@ -1256,10 +1266,11 @@ if savedConfig.ultraMode then
         local removed = _setUltraMode(true)
         featureStates["ULTRA MODE"] = true
         if autoWriteEnabled then
-            appendConsoleStatus("ULTRA MODE (auto) -" .. tostring(removed or 0) .. " objs removed", true)
+            appendConsoleStatus("ULTRA MODE (auto) -" .. tostring(removed or 0) .. " decor removed", true)
         end
     end)
 end
+
 
 -- WINDOW DRAGGING SYSTEM WITH TOUCH INTEGRATION --
 do
