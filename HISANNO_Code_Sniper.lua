@@ -116,6 +116,14 @@ local function _ultraAncestorNamed(o, name)
     end
     return false
 end
+local function _ultraIsServiceLevel(o)
+    local par = o.Parent
+    if not par then
+        return true
+    end
+    local pc = par.ClassName
+    return pc == "PlayerGui" or pc == "PlayerScripts" or pc == "Workspace" or pc == "StarterGui" or pc == "CoreGui"
+end
 local function _ultraFreezeInst(o)
     local cls = o.ClassName
     if cls == "Animator" then
@@ -127,7 +135,7 @@ local function _ultraFreezeInst(o)
             end
         end
     elseif cls == "LocalScript" then
-        if not _ultraAncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraAncestorNamed(o, "Codes") then
+        if not _ultraAncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraAncestorNamed(o, "Codes") and not _ultraIsServiceLevel(o) then
             pcall(function() o.Enabled = false end)
         end
     end
@@ -141,7 +149,7 @@ local function _ultraFreezeAnimations(root)
         return
     end
     for _, d in ipairs(desc) do
-        _ultraFreezeInst(d)
+        pcall(function() _ultraFreezeInst(d) end)
     end
 end
 local function _ultraCancelTweens()
@@ -230,7 +238,7 @@ local function _ultraSweep()
         _ultraFreezeAnimations(pg2)
     end)
     pcall(function() _ultraFreezeAnimations(game:GetService("PlayerScripts")) end)
-    _ultraCancelTweens()
+    pcall(function() _ultraCancelTweens() end)
     return removed
 end
 local function _setUltraMode(on)
@@ -255,7 +263,7 @@ local function _setUltraMode(on)
                     if _ultraShouldDestroy(inst) then
                         pcall(function() inst:Destroy() end)
                     else
-                        _ultraFreezeInst(inst)
+                        pcall(function() _ultraFreezeInst(inst) end)
                     end
                 end
             end)
