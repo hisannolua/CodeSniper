@@ -801,7 +801,6 @@ _kickLog.boxText = nil
 _kickLog.typedOk = nil
 _kickLog.via = _inputMethod
 _kickLog.attempts = nil
-pcall(function() _kickLog:Write("typing start: " .. tostring(code)) end)
 if _inputMethod ~= "insert" and _inputMethod ~= "vivid" then
 task.wait(0.001 + math.random() * 0.002)
 end
@@ -905,7 +904,7 @@ end
 local iB = prefB + 1
 while iB <= #code do
 pcall(function() box.Text = string.sub(code, 1, iB) end)
-task.wait(0.001)
+if iB % 3 == 0 then task.wait(0.001) end
 if myToken ~= _humanTypeToken then
 return false
 end
@@ -6343,12 +6342,14 @@ end)
 end
 local _pushSubmitToken = 0
 local _skipAfterStep = false
+local _lastStepClock = 0
 local function pushWords(arg, limit)
 for key in string.gmatch(arg, "%S+") do
 if #key >= 1 and string.match(key, "^[%w_%-]+$") then
 table.insert(seenCodes.pending, key)
 _pushSubmitToken = _pushSubmitToken + 1
 _skipAfterStep = false
+_lastStepClock = os.clock()
 seenCodes.lastSteps = {}
 for index, word in ipairs(seenCodes.pending) do
 seenCodes.lastSteps[index] = word
@@ -6371,16 +6372,9 @@ local token = _pushSubmitToken
 local snapshot = table.concat(seenCodes.pending, " ")
 local function submitSnapshot(extra)
 if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
-if not extra and not _skipAfterStep and #seenCodes.pending < limit then
-task.delay(10, function()
+if not extra and #seenCodes.pending < limit and (os.clock() - _lastStepClock) < 12 then
+task.delay(2, function()
 submitSnapshot(false)
-end)
-return
-end
-if not extra and _skipAfterStep and #seenCodes.pending < limit then
-_skipAfterStep = false
-task.delay(5, function()
-submitSnapshot(true)
 end)
 return
 end
@@ -6391,7 +6385,7 @@ seenCodes.awaitingAnswer = false
 sendChat(snapshot)
 end
 end
-task.delay(10, function()
+task.delay(2, function()
 submitSnapshot(false)
 end)
 end
