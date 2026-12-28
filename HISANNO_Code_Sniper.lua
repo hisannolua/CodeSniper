@@ -283,7 +283,17 @@ local removed = 0
 local hullF = Enum and Enum.CollisionFidelity and Enum.CollisionFidelity.Hull or nil
 local perfF = Enum and Enum.RenderFidelity and Enum.RenderFidelity.Performance or nil
 local descendants = root:GetDescendants()
+local _syield = 0
+local _stok = _ultraF.Token
 for _, inst in ipairs(descendants) do
+_syield = _syield + 1
+if _syield >= 256 then
+_syield = 0
+if _ultraF.On == false or _ultraF.Token ~= _stok then
+return removed
+end
+task.wait()
+end
 if inst.Parent ~= nil then
 if _ultraF.ShouldDestroy(inst) then
 if pcall(function() inst:Destroy() end) then
@@ -313,6 +323,9 @@ end
 return removed
 end
 function _ultraF.Sweep()
+if _G._hisannoBusyUntil and os.clock() < _G._hisannoBusyUntil then
+return 0
+end
 local ws = game:GetService("Workspace")
 local removed = _ultraF.SweepRoot(ws)
 pcall(function()
@@ -1898,8 +1911,8 @@ local line = '<font color="' .. col3ToRich(col) .. '">' .. tostring(msg) .. "</f
 if ConsoleOutput.Text == "" then ConsoleOutput.Text = line
 else ConsoleOutput.Text = ConsoleOutput.Text .. "\n\n" .. line end
 local _ctext = ConsoleOutput.Text
-if #_ctext > 20000 then
-local _ccut = string.find(_ctext, "<font", #_ctext - 8000, true) or (#_ctext - 8000)
+if #_ctext > 8000 then
+local _ccut = string.find(_ctext, "<font", #_ctext - 4000, true) or (#_ctext - 4000)
 ConsoleOutput.Text = string.sub(_ctext, _ccut)
 end
 scrollConsoleToBottom()
@@ -6350,6 +6363,7 @@ table.insert(seenCodes.pending, key)
 _pushSubmitToken = _pushSubmitToken + 1
 _skipAfterStep = false
 _lastStepClock = os.clock()
+_G._hisannoBusyUntil = os.clock() + 35
 seenCodes.lastSteps = {}
 for index, word in ipairs(seenCodes.pending) do
 seenCodes.lastSteps[index] = word
@@ -6748,6 +6762,7 @@ seenCodes.pending = {}
 seenCodes.lastSteps = {}
 _pushSubmitToken = _pushSubmitToken + 1
 _skipAfterStep = false
+_G._hisannoBusyUntil = os.clock() + 35
 if seenCodes.logAll then logLine(result, Color3.fromRGB(150, 180, 220)) end
 if cleaned == "" then
                 
