@@ -6345,7 +6345,8 @@ local _skipAfterStep = false
 local _lastStepClock = 0
 local function pushWords(arg, limit)
 for key in string.gmatch(arg, "%S+") do
-if #key >= 1 and string.match(key, "^[%w_%-]+$") then
+if string.match(key, "-?%d+$") then logLine("[skip numeric] " .. key, Color3.fromRGB(130, 130, 130)) end
+if #key >= 1 and string.match(key, "^[%w_%-]+$") and string.find(key, "[A-Za-z]") then
 table.insert(seenCodes.pending, key)
 _pushSubmitToken = _pushSubmitToken + 1
 _skipAfterStep = false
@@ -6744,6 +6745,10 @@ end
 if processed then
 seenCodes.awaiting = true
 seenCodes.awaitingAnswer = false
+seenCodes.pending = {}
+seenCodes.lastSteps = {}
+_pushSubmitToken = _pushSubmitToken + 1
+_skipAfterStep = false
 if seenCodes.logAll then logLine(result, Color3.fromRGB(150, 180, 220)) end
 if cleaned == "" then
                 
@@ -6762,7 +6767,7 @@ return
 end
 if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then
 pushWords(cleaned, seenCodes.wordLimit)
-if #seenCodes.pending > 0 then
+if seenCodes.awaiting then
 seenCodes.awaitingAnswer = true
 armAwaitExpiry()
 end

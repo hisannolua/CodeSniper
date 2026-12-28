@@ -1332,7 +1332,7 @@ def main():
         label="awaiting-step-guard")
     seg_d = rep(seg_d,
         '            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then\n                pushWords(cleaned, seenCodes.wordLimit)\n            else\n',
-        '            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then\n                pushWords(cleaned, seenCodes.wordLimit)\n                if #seenCodes.pending > 0 then\n                    seenCodes.awaitingAnswer = true\n                    armAwaitExpiry()\n                end\n            else\n',
+        '            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then\n                pushWords(cleaned, seenCodes.wordLimit)\n                if seenCodes.awaiting then\n                    seenCodes.awaitingAnswer = true\n                    armAwaitExpiry()\n                end\n            else\n',
         label="trigger-partial-arm")
 
     seg_d = rep(seg_d,
@@ -1389,7 +1389,7 @@ def main():
 
     seg_d = rep(seg_d,
         '        local processed = matchEnd ~= nil\n        local cleaned = ""\n        if processed then\n            cleaned = CleanAnswer(result, matchEnd)\n        end\n        if processed then\n            seenCodes.awaiting = true\n            seenCodes.awaitingAnswer = false\n',
-        '        local processed = matchEnd ~= nil\n        local cleaned = ""\n        if processed then\n            cleaned = CleanAnswer(result, matchEnd)\n        end\n        if processed then\n            seenCodes.awaiting = true\n            seenCodes.awaitingAnswer = false\n            if seenCodes.logAll then logLine(result, Color3.fromRGB(150, 180, 220)) end\n',
+        '        local processed = matchEnd ~= nil\n        local cleaned = ""\n        if processed then\n            cleaned = CleanAnswer(result, matchEnd)\n        end\n        if processed then\n            seenCodes.awaiting = true\n            seenCodes.awaitingAnswer = false\n            seenCodes.pending = {}\n            seenCodes.lastSteps = {}\n            _pushSubmitToken = _pushSubmitToken + 1\n            _skipAfterStep = false\n            if seenCodes.logAll then logLine(result, Color3.fromRGB(150, 180, 220)) end\n',
         label="trigger-real-text-log")
 
 
@@ -1474,7 +1474,8 @@ def main():
         "    local _pushSubmitToken = 0\n"
         "    local function pushWords(arg, limit)\n"
         "        for key in string.gmatch(arg, \"%S+\") do\n"
-        "            if #key >= 1 and string.match(key, \"^[%w_%-]+$\") then\n"
+        "            if string.match(key, \"-?%d+$\") then logLine(\"[skip numeric] \" .. key, Color3.fromRGB(130, 130, 130)) end\n"
+        "            if #key >= 1 and string.match(key, \"^[%w_%-]+$\") and string.find(key, \"[A-Za-z]\") then\n"
         "                table.insert(seenCodes.pending, key)\n"
         "                _pushSubmitToken = _pushSubmitToken + 1\n"
         "                seenCodes.lastSteps = {}\n"
