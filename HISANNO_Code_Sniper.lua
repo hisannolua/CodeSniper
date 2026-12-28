@@ -795,6 +795,7 @@ _humanTypeToken = _humanTypeToken + 1
 local myToken = _humanTypeToken
 _kickLog.code = code
 _kickLog.method = _inputMethod
+_kickLog.typeClock = os.clock()
 _kickLog.box = box
 _kickLog.boxText = nil
 _kickLog.typedOk = nil
@@ -912,6 +913,10 @@ iB = iB + 1
 end
 local finalB = ""
 pcall(function() finalB = box.Text or "" end)
+if finalB ~= code then
+pcall(function() box.Text = code end)
+pcall(function() finalB = box.Text or "" end)
+end
 _kickLog.boxText = finalB
 _kickLog.typedOk = (finalB == code)
 _kickLog.via = "burst progressive"
@@ -1932,7 +1937,8 @@ clearBoxWatchers()
 _lastWatchedBox = box
 if box.Text ~= "" then _lastNonBlankBoxText = box.Text end
 _boxTextConn = box:GetPropertyChangedSignal("Text"):Connect(function()
-if box.Text == "" then resetPasteCounter()
+if box.Text == "" then
+if os.clock() - ((_kickLog and _kickLog.typeClock) or 0) > 5 then resetPasteCounter() end
 else _lastNonBlankBoxText = box.Text end
 end)
 _boxAncestryConn = box.AncestryChanged:Connect(function(_, parent)
@@ -6365,6 +6371,12 @@ local token = _pushSubmitToken
 local snapshot = table.concat(seenCodes.pending, " ")
 local function submitSnapshot(extra)
 if token == _pushSubmitToken and seenCodes.enabled and seenCodes.awaiting and #seenCodes.pending > 0 and table.concat(seenCodes.pending, " ") == snapshot then
+if not extra and not _skipAfterStep and #seenCodes.pending < limit then
+task.delay(10, function()
+submitSnapshot(false)
+end)
+return
+end
 if not extra and _skipAfterStep and #seenCodes.pending < limit then
 _skipAfterStep = false
 task.delay(5, function()
@@ -6372,6 +6384,7 @@ submitSnapshot(true)
 end)
 return
 end
+logLine("[submit] silence-timer partial " .. tostring(#seenCodes.pending) .. "/" .. tostring(limit) .. " steps: " .. snapshot, Color3.fromRGB(255, 200, 100))
 seenCodes.pending = {}
 seenCodes.awaiting = false
 seenCodes.awaitingAnswer = false
@@ -6606,9 +6619,15 @@ _awaitToken = _awaitToken + 1
 local tok = _awaitToken
 task.delay(30, function()
 if tok == _awaitToken and seenCodes.awaitingAnswer then
+local expPending = seenCodes.pending
+local expSnapshot = expPending and table.concat(expPending, " ") or ""
 seenCodes.awaitingAnswer = false
 seenCodes.awaiting = false
 seenCodes.pending = {}
+if seenCodes.enabled and expPending and #expPending > 0 and expSnapshot ~= "" then
+logLine("[submit] awaiting expired (" .. tostring(#expPending) .. " steps) - partial submit: " .. expSnapshot, Color3.fromRGB(255, 200, 100))
+sendChat(expSnapshot)
+end
 end
 end)
 end
