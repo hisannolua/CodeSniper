@@ -801,7 +801,7 @@ _kickLog.boxText = nil
 _kickLog.typedOk = nil
 _kickLog.via = _inputMethod
 _kickLog.attempts = nil
-if _inputMethod ~= "insert" and _inputMethod ~= "vivid" then
+if _inputMethod ~= "insert" and _inputMethod ~= "vivid" and _inputMethod ~= "burst" then
 task.wait(0.001 + math.random() * 0.002)
 end
 if myToken ~= _humanTypeToken then
@@ -904,7 +904,6 @@ end
 local iB = prefB + 1
 while iB <= #code do
 pcall(function() box.Text = string.sub(code, 1, iB) end)
-if iB % 3 == 0 then task.wait(0.001) end
 if myToken ~= _humanTypeToken then
 return false
 end
@@ -6295,11 +6294,11 @@ end
 return
 end
 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-if _inputMethod ~= "insert" then
+if _inputMethod ~= "insert" and _inputMethod ~= "burst" then
 task.wait(0.001 + math.random() * 0.003)
 end
 local typedOk = humanTypeIntoBox(text, val)
-_kickLog:Write("typed snapshot: " .. val)
+task.defer(function() _kickLog:Write("typed snapshot: " .. val) end)
 if not typedOk then
 local okFb, msgFb = typeAndSubmitCode(val)
 if okFb then
@@ -6331,7 +6330,7 @@ end
 else
 fn()
 end
-_kickLog:Write("submit clicked: " .. val)
+task.defer(function() _kickLog:Write("submit clicked: " .. val) end)
 end)
 end)
 task.delay(8, function()
