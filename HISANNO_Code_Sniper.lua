@@ -183,6 +183,52 @@ return false
 end
 return true
 end
+function _ultraF.IsShakeScript(o)
+local nm = string.lower(o.Name or "")
+if string.find(nm, "shake", 1, true) or string.find(nm, "recoil", 1, true) or string.find(nm, "tremor", 1, true) or string.find(nm, "wobble", 1, true) or string.find(nm, "jitter", 1, true) or string.find(nm, "cameraoffset", 1, true) then
+return true
+end
+return false
+end
+function _ultraF.InstallHapticBlock()
+if _ultraF._hb then
+return
+end
+_ultraF._hb = true
+pcall(function()
+if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then
+return
+end
+local mt = getrawmetatable(game)
+if not mt or not mt.__namecall then
+return
+end
+local oldNC = mt.__namecall
+setreadonly(mt, false)
+mt.__namecall = newcclosure(function(self, ...)
+if _ultraF.On then
+local m = getnamecallmethod()
+if m == "SetMotor" or m == "Play" then
+local cn = nil
+pcall(function() cn = self.ClassName end)
+if cn == "HapticService" then
+return nil
+end
+elseif m == "BindToRenderStep" then
+local nm = select(1, ...)
+if type(nm) == "string" then
+local lnm = string.lower(nm)
+if string.find(lnm, "shake", 1, true) or string.find(lnm, "recoil", 1, true) or string.find(lnm, "cameraoffset", 1, true) then
+return nil
+end
+end
+end
+end
+return oldNC(self, ...)
+end)
+setreadonly(mt, true)
+end)
+end
 function _ultraF.FreezeInst(o)
 local cls = o.ClassName
 if cls == "Animator" then
@@ -192,6 +238,18 @@ for _, tr in ipairs(tracks) do
 pcall(function() tr:Stop(0) end)
 pcall(function() tr:Destroy() end)
 end
+end
+if not _ultraF._ah then
+_ultraF._ah = {}
+end
+if not _ultraF._ah[o] then
+_ultraF._ah[o] = true
+pcall(function()
+o.AnimationPlayed:Connect(function(_tr)
+pcall(function() _tr:Stop(0) end)
+pcall(function() _tr:Destroy() end)
+end)
+end)
 end
 elseif cls == "ViewportFrame" then
 if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") then
@@ -214,7 +272,7 @@ end
 end
 end
 elseif cls == "LocalScript" then
-if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) and (_ultraF.IsAnimScript(o) or _ultraF.IsCreature(o)) then
+if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) and (_ultraF.IsAnimScript(o) or _ultraF.IsCreature(o) or _ultraF.IsShakeScript(o)) then
 pcall(function() o.Enabled = false end)
 end
 end
@@ -253,6 +311,14 @@ if string.find(nm, "cutscene", 1, true) or string.find(nm, "particle", 1, true) 
 byName = true
 end
 end
+if cls == "Frame" or cls == "ImageLabel" or cls == "ScreenGui" then
+local nm2 = string.lower(inst.Name or "")
+if string.find(nm2, "flash", 1, true) or string.find(nm2, "whiteout", 1, true) or string.find(nm2, "blackout", 1, true) or string.find(nm2, "vignette", 1, true) then
+if not _ultraF.AncestorNamed(inst, "Codes") then
+byName = true
+end
+end
+end
 if not byClass and not byName then
 return false
 end
@@ -287,7 +353,7 @@ local _syield = 0
 local _stok = _ultraF.Token
 for _, inst in ipairs(descendants) do
 _syield = _syield + 1
-if _syield >= 256 then
+if _syield >= 768 then
 _syield = 0
 if _ultraF.On == false or _ultraF.Token ~= _stok then
 return removed
@@ -311,6 +377,9 @@ end
 if perfF and inst.RenderFidelity ~= perfF then
 inst.RenderFidelity = perfF
 end
+if inst.CastShadow then
+inst.CastShadow = false
+end
 if inst.TextureID ~= "" and _ultraF.IsCreature(inst) then
 inst.TextureID = ""
 end
@@ -333,6 +402,7 @@ ws.Terrain.WaterWaveSize = 0
 ws.Terrain.WaterWaveSpeed = 0
 ws.Terrain.WaterTransparency = 1
 ws.Terrain.Decoration = false
+ws.GlobalWindSpeed = 0
 end)
 pcall(function()
 local cam = ws.CurrentCamera
@@ -372,7 +442,10 @@ end)
 pcall(function()
 removed = removed + _ultraF.SweepRoot(game:GetService("StarterGui"))
 end)
+if not _ultraF._fz then
+_ultraF._fz = true
 pcall(function() _ultraF.FreezeAnimations(game:GetService("PlayerScripts")) end)
+end
 pcall(function() _ultraF.CancelTweens() end)
 return removed
 end
@@ -387,6 +460,7 @@ local myToken = _ultraF.Token
 if not on then
 return
 end
+_ultraF.InstallHapticBlock()
 local removed = _ultraF.Sweep()
 local function watch(root)
 if not root then
@@ -421,6 +495,7 @@ end)
 end)
 end
 watch(game:GetService("Workspace"))
+pcall(function() watch(game:GetService("PlayerScripts")) end)
 pcall(function() watch(game:GetService("Lighting")) end)
 pcall(function() watch(game:GetService("SoundService")) end)
 pcall(function()
@@ -428,10 +503,42 @@ local lp = Players and Players.LocalPlayer
 watch(lp and lp:FindFirstChildOfClass("PlayerGui"))
 end)
 task.spawn(function()
+local _utick = 0
 while _ultraF.On and _ultraF.Token == myToken do
-task.wait(5)
+task.wait(1)
 if _ultraF.On and _ultraF.Token == myToken then
+pcall(function()
+if not _ultraF._hs then
+_ultraF._hs = game:GetService("HapticService")
+end
+local hs = _ultraF._hs
+if hs and Enum.UserInputType and Enum.VibrationMotor then
+local inputs = {Enum.UserInputType.Gamepad1, Enum.UserInputType.Gamepad2, Enum.UserInputType.Gamepad3, Enum.UserInputType.Gamepad4}
+local motors = {Enum.VibrationMotor.Large, Enum.VibrationMotor.Small, Enum.VibrationMotor.LeftTrigger, Enum.VibrationMotor.RightTrigger}
+for _, inp in ipairs(inputs) do
+for _, mot in ipairs(motors) do
+pcall(function() hs:SetMotor(inp, mot, 0) end)
+end
+end
+end
+end)
+pcall(function()
+local lp = Players and Players.LocalPlayer
+local ch = lp and lp.Character
+local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+if hum then
+local co = hum.CameraOffset
+if co ~= Vector3.new(0, 0, 0) then
+hum.CameraOffset = Vector3.new(0, 0, 0)
+end
+end
+end)
+pcall(function() _ultraF.CancelTweens() end)
+_utick = _utick + 1
+if _utick >= 20 then
+_utick = 0
 _ultraF.Sweep()
+end
 end
 end
 end)
@@ -665,7 +772,7 @@ local liveBox = nil
 pcall(function() liveBox = self.box and self.box.Text end)
 _add("boxText(stored): " .. tostring(self.boxText))
 _add("boxText(live): " .. tostring(liveBox))
-_add("typedOk: " .. tostring(self.typedOk) .. " via: " .. tostring(self.via) .. " attempts: " .. tostring(self.attempts))
+_add("typedOk: " .. tostring(self.typedOk) .. " via: " .. tostring(self.via) .. " attempts: " .. tostring(self.attempts) .. " sets: " .. tostring(self.sets) .. " focused: " .. self:Focused())
 pcall(function()
 if seenCodes then
 _add("seenCodes: lastCode=" .. tostring(seenCodes.lastCode) .. " awaiting=" .. tostring(seenCodes.awaiting) .. " status=" .. tostring(seenCodes.sniperStatus) .. " spam=" .. tostring(seenCodes.spam) .. " wordLimit=" .. tostring(seenCodes.wordLimit))
@@ -682,6 +789,46 @@ okWrite = true
 end)
 self.writing = false
 return okWrite
+end
+function _kickLog:BoxText()
+local t = nil
+pcall(function() t = self.box and self.box.Text end)
+return tostring(t)
+end
+function _kickLog:Focused()
+local f = nil
+pcall(function() f = self.box and self.box:IsFocused() end)
+return tostring(f)
+end
+function _kickLog:Note(msg)
+local line = string.format("[%7.2fs] %s", os.clock() - self.startClock, tostring(msg))
+self.lines[#self.lines + 1] = line
+while #self.lines > self.maxLines do
+table.remove(self.lines, 1)
+end
+pcall(function()
+if type(appendfile) == "function" then
+appendfile(self.path, line .. string.char(10))
+else
+self:Write("note: " .. tostring(msg))
+end
+end)
+end
+function _kickLog:ArmPending()
+pcall(function()
+if type(writefile) == "function" then
+local ts = 0
+pcall(function() ts = os.time() end)
+writefile("HISANNO_kick_pending.txt", tostring(self.method) .. "|" .. tostring(ts))
+end
+end)
+end
+function _kickLog:ClearPending()
+pcall(function()
+if type(delfile) == "function" then
+delfile("HISANNO_kick_pending.txt")
+end
+end)
 end
 
 local function clickButton(btn)
@@ -798,6 +945,37 @@ end
 end)
 end
 installAntiKick()
+pcall(function()
+if type(readfile) == "function" and type(isfile) == "function" and isfile("HISANNO_kick_pending.txt") then
+local raw = nil
+pcall(function() raw = readfile("HISANNO_kick_pending.txt") end)
+local pm = nil
+local pt = nil
+if raw then
+pm, pt = string.match(raw, "^([^|]+)|(%d+)")
+end
+_kickLog:ClearPending()
+if pm and pm ~= "vivid" and _inputMethod ~= "vivid" then
+local ageOk = true
+local nowT = nil
+pcall(function() nowT = os.time() end)
+if nowT and pt and tonumber(pt) and nowT - tonumber(pt) > 1800 then
+ageOk = false
+end
+if ageOk then
+_inputMethod = "vivid"
+savedConfig.inputMethod = "vivid"
+savedConfig.insertMode = false
+if seenCodes then
+seenCodes.inputMethod = "vivid"
+end
+saveConfig()
+_kickLog:Note("AUTO-SWITCH vivid after suspected kick method=" .. tostring(pm))
+end
+end
+end
+_kickLog:Note("session start method=" .. tostring(_inputMethod) .. " place=" .. tostring(game.PlaceId))
+end)
 
 local _humanTypeToken = 0
 local function humanTypeIntoBox(box, code)
@@ -814,6 +992,9 @@ _kickLog.boxText = nil
 _kickLog.typedOk = nil
 _kickLog.via = _inputMethod
 _kickLog.attempts = nil
+_kickLog.sets = 0
+_kickLog:ArmPending()
+_kickLog:Note("type-start method=" .. tostring(_kickLog.method) .. " code=" .. tostring(code) .. " boxBefore=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
 if _inputMethod ~= "insert" and _inputMethod ~= "vivid" and _inputMethod ~= "burst" then
 task.wait(0.001 + math.random() * 0.002)
 end
@@ -898,6 +1079,7 @@ _kickLog.boxText = finalV
 _kickLog.typedOk = (finalV == code)
 _kickLog.via = viaV
 _kickLog.attempts = vividAttempts
+_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
 _kickLog.code = code
 _kickLog.method = _inputMethod
 _kickLog.box = box
@@ -932,6 +1114,7 @@ _kickLog.boxText = finalB
 _kickLog.typedOk = (finalB == code)
 _kickLog.via = "burst progressive"
 _kickLog.attempts = 1
+_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
 return myToken == _humanTypeToken
 end
 if _inputMethod == "turbo" then
@@ -943,9 +1126,11 @@ _kickLog.boxText = finalT
 _kickLog.typedOk = (finalT == code)
 _kickLog.via = "turbo whole-set"
 _kickLog.attempts = 1
+_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
 return myToken == _humanTypeToken
 end
 if _inputMethod == "insert" then
+local _setsI = 0
 local firstEndI = string.find(code, " ", 1, true)
 firstEndI = firstEndI and (firstEndI - 1) or #code
 local curI = ""
@@ -957,22 +1142,32 @@ prefI = prefI + 1
 end
 if prefI < #curI then
 pcall(function() box.Text = string.sub(code, 1, prefI) end)
+_setsI = _setsI + 1
 end
 local iI = prefI + 1
 while iI <= firstEndI do
 local chunkI = string.sub(code, 1, math.min(iI + 2, firstEndI))
 pcall(function() box.Text = chunkI end)
+_setsI = _setsI + 1
 iI = iI + 3
 end
 if firstEndI < #code then
-pcall(function() box.Text = code end)
+local jI = firstEndI + 1
+while jI <= #code do
+local chunkR = string.sub(code, 1, math.min(jI + 2, #code))
+pcall(function() box.Text = chunkR end)
+_setsI = _setsI + 1
+jI = jI + 3
+end
 end
 local finalI = ""
 pcall(function() finalI = box.Text or "" end)
 _kickLog.boxText = finalI
 _kickLog.typedOk = (finalI == code)
-_kickLog.via = "insert step1-write rest-insert"
+_kickLog.via = "insert step1-write rest-chunked3"
 _kickLog.attempts = 1
+_kickLog.sets = _setsI
+_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
 return myToken == _humanTypeToken
 end
 local current = ""
@@ -1033,6 +1228,7 @@ _kickLog.boxText = finalF
 _kickLog.typedOk = (finalF == code)
 _kickLog.via = "focused keys"
 _kickLog.attempts = 1
+_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
 task.wait(0.002 + math.random() * 0.004)
 return myToken == _humanTypeToken
 end
@@ -1063,6 +1259,7 @@ _kickLog.boxText = finalG
 _kickLog.typedOk = (finalG == code)
 _kickLog.via = _inputMethod
 _kickLog.attempts = 1
+_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
 if _inputMethod ~= "insert" then
 task.wait(0.002 + math.random() * 0.004)
 end
@@ -1658,6 +1855,7 @@ addStroke(MethodButton, COLORS.White, 1, 0.88)
 MethodButton.Activated:Connect(function()
 local idx = table.find(_inputMethods, _inputMethod) or 1
 _inputMethod = _inputMethods[idx % #_inputMethods + 1]
+if _kickLog then _kickLog:ClearPending() end
 MethodButton.Text = _inputMethodNames[_inputMethod]
 savedConfig.inputMethod = _inputMethod
 savedConfig.insertMode = _inputMethod == "insert"
@@ -1949,7 +2147,7 @@ _lastWatchedBox = box
 if box.Text ~= "" then _lastNonBlankBoxText = box.Text end
 _boxTextConn = box:GetPropertyChangedSignal("Text"):Connect(function()
 if box.Text == "" then
-if os.clock() - ((_kickLog and _kickLog.typeClock) or 0) > 5 then resetPasteCounter() end
+if os.clock() - ((_kickLog and _kickLog.typeClock) or 0) > 5 then resetPasteCounter(); if _kickLog then _kickLog:ClearPending() end end
 else _lastNonBlankBoxText = box.Text end
 end)
 _boxAncestryConn = box.AncestryChanged:Connect(function(_, parent)
@@ -6343,6 +6541,7 @@ end
 else
 fn()
 end
+_kickLog:Note("submit clicked: " .. val .. " method=" .. tostring(_inputMethod))
 task.defer(function() _kickLog:Write("submit clicked: " .. val) end)
 end)
 end)
@@ -7655,6 +7854,7 @@ else
 logLine("[self-test] VERDICT: BROKEN STAGE ABOVE - send the [self-test] lines plus Step/[skip] lines from the console", COLORS.Red)
 end
 _selfTestRunning = false
+_kickLog:ClearPending()
 end)
 end
 function setCodes(arg)
