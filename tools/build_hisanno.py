@@ -56,10 +56,10 @@ function _stealth:Key(ch, hold)
     if not vim then return false end
     local kc = self.keys[string.upper(ch)]
     if not kc then return false end
-    pcall(function() vim:SendKeyEvent(kc, true, nil) end)
+    local okDown = pcall(function() vim:SendKeyEvent(kc, true, nil) end)
     task.wait(hold or (0.02 + math.random() * 0.03))
-    pcall(function() vim:SendKeyEvent(kc, false, nil) end)
-    return true
+    local okUp = pcall(function() vim:SendKeyEvent(kc, false, nil) end)
+    return okDown and okUp
 end
 function _stealth:Click(gui)
     local vim = self:VIM()
@@ -72,6 +72,73 @@ function _stealth:Click(gui)
     pcall(function() vim:SendMouseButtonEvent(x, y, Enum.UserInputType.MouseButton1, true, nil) end)
     pcall(function() vim:SendMouseButtonEvent(x, y, Enum.UserInputType.MouseButton1, false, nil) end)
     return true
+end
+
+local _kickLog = {
+    path = "HISANNO_kick_log.txt",
+    lines = {},
+    maxLines = 400,
+    writing = false,
+    code = nil,
+    method = nil,
+    box = nil,
+    boxText = nil,
+    typedOk = nil,
+    via = nil,
+    attempts = nil,
+    startClock = os.clock(),
+}
+function _kickLog:Add(msg)
+    local t = os.clock() - self.startClock
+    self.lines[#self.lines + 1] = string.format("[%7.2fs] %s", t, tostring(msg))
+    while #self.lines > self.maxLines do
+        table.remove(self.lines, 1)
+    end
+end
+function _kickLog:Write(reason)
+    if self.writing then return false end
+    self.writing = true
+    local okWrite = false
+    pcall(function()
+        if type(writefile) ~= "function" then return end
+        local parts = {}
+        local function _add(s) parts[#parts + 1] = tostring(s) end
+        _add("=== HISANNO KICK LOG ===")
+        _add("reason: " .. tostring(reason))
+        local dateStr = "unknown"
+        pcall(function() dateStr = os.date("%Y-%m-%d %H:%M:%S") end)
+        _add("date: " .. dateStr)
+        _add("os.clock: " .. tostring(os.clock()) .. " elapsed: " .. tostring(os.clock() - self.startClock))
+        pcall(function()
+            local lp = Players and Players.LocalPlayer
+            if lp then
+                _add("player: " .. tostring(lp.Name) .. " userId=" .. tostring(lp.UserId) .. " display=" .. tostring(lp.DisplayName))
+            end
+        end)
+        pcall(function() _add("placeId: " .. tostring(game.PlaceId) .. " jobId: " .. tostring(game.JobId)) end)
+        _add("inputMethod: " .. tostring(_inputMethod) .. " (log method field: " .. tostring(self.method) .. ")")
+        _add("code: " .. tostring(self.code))
+        local liveBox = nil
+        pcall(function() liveBox = self.box and self.box.Text end)
+        _add("boxText(stored): " .. tostring(self.boxText))
+        _add("boxText(live): " .. tostring(liveBox))
+        _add("typedOk: " .. tostring(self.typedOk) .. " via: " .. tostring(self.via) .. " attempts: " .. tostring(self.attempts))
+        pcall(function()
+            if seenCodes then
+                _add("seenCodes: lastCode=" .. tostring(seenCodes.lastCode) .. " awaiting=" .. tostring(seenCodes.awaiting) .. " status=" .. tostring(seenCodes.sniperStatus) .. " spam=" .. tostring(seenCodes.spam) .. " wordLimit=" .. tostring(seenCodes.wordLimit))
+                _add("pending: " .. tostring(seenCodes.pending and table.concat(seenCodes.pending, " ")))
+                _add("lastSteps: " .. tostring(seenCodes.lastSteps and table.concat(seenCodes.lastSteps, " ")))
+            end
+        end)
+        _add("--- console history (oldest first) ---")
+        for _, _ln in ipairs(self.lines) do
+            _add(_ln)
+        end
+        writefile(self.path, table.concat(parts, "\\n"))
+        okWrite = true
+    end)
+    self.writing = false
+    return okWrite
 end
 
 '''
@@ -317,10 +384,10 @@ def main():
 
 
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
-        'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function()\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\n\nfunction typeAndSubmitCode(code)',
+        'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                local _kickArg = select(1, ...)\n                pcall(function() _kickLog:Write("KICK namecall intercepted: " .. tostring(_kickArg)) end)\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function(...)\n                local _kickArg = select(1, ...)\n                pcall(function() _kickLog:Write("KICK Player.Kick intercepted: " .. tostring(_kickArg)) end)\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\n\nfunction typeAndSubmitCode(code)',
         label="anti-kick-hook")
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
-        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    if _inputMethod ~= "insert" and _inputMethod ~= "vivid" then\n        task.wait(0.001 + math.random() * 0.002)\n    end\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    if _inputMethod == "vivid" then\n        pcall(function() box:CaptureFocus() end)\n        task.wait(0.001)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        local curV = ""\n        pcall(function() curV = box.Text or "" end)\n        if curV ~= "" then\n            pcall(function() box.Text = "" end)\n        end\n        for k = 1, #code do\n            if not _stealth:Key(string.sub(code, k, k), 0.001) then\n                break\n            end\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n        end\n        local typedV = ""\n        pcall(function() typedV = box.Text or "" end)\n        if typedV ~= code then\n            pcall(function() box.Text = code end)\n        end\n        return myToken == _humanTypeToken\n    end\n    if _inputMethod == "burst" then\n        local curB = ""\n        pcall(function() curB = box.Text or "" end)\n        local prefB = 0\n        local maxB = math.min(#curB, #code)\n        while prefB < maxB and string.sub(curB, prefB + 1, prefB + 1) == string.sub(code, prefB + 1, prefB + 1) do\n            prefB = prefB + 1\n        end\n        if prefB < #curB then\n            pcall(function() box.Text = string.sub(code, 1, prefB) end)\n        end\n        local iB = prefB + 1\n        while iB <= #code do\n            pcall(function() box.Text = string.sub(code, 1, iB) end)\n            task.wait(0.001)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n            iB = iB + 1\n        end\n        return myToken == _humanTypeToken\n    end\n    if _inputMethod == "turbo" then\n        pcall(function() box.Text = code end)\n        task.wait(0.001 + math.random() * 0.002)\n        return myToken == _humanTypeToken\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        if _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local chunkSize = 3\n    local typeUntil = #code\n    if _inputMethod == "insert" then\n        local firstSpace = string.find(code, " ", 1, true)\n        if firstSpace then\n            typeUntil = firstSpace - 1\n        end\n    elseif _inputMethod == "perchar" or _inputMethod == "focused" then\n        chunkSize = 1\n    end\n    if _inputMethod == "focused" then\n        pcall(function() box:CaptureFocus() end)\n        task.wait(0.05 + math.random() * 0.1)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        local curText = ""\n        pcall(function() curText = box.Text or "" end)\n        if curText ~= "" then\n            pcall(function() box.Text = "" end)\n        end\n        for k = 1, #code do\n            if not _stealth:Key(string.sub(code, k, k)) then\n                break\n            end\n            task.wait(0.025 + math.random() * 0.035)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n        end\n        local typedText = ""\n        pcall(function() typedText = box.Text or "" end)\n        if typedText ~= code then\n            pcall(function() box.Text = code end)\n        end\n        task.wait(0.002 + math.random() * 0.004)\n        return myToken == _humanTypeToken\n    end\n    local i = prefix + 1\n    while i <= typeUntil do\n        typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))\n        pcall(function() box.Text = typed end)\n        if _inputMethod == "focused" then\n            task.wait(0.025 + math.random() * 0.035)\n        elseif _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + chunkSize\n    end\n    if _inputMethod == "insert" and typeUntil < #code then\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        typed = code\n        pcall(function() box.Text = typed end)\n    end\n    if _inputMethod ~= "insert" then\n        task.wait(0.002 + math.random() * 0.004)\n    end\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
+        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    _kickLog.code = code\n    _kickLog.method = _inputMethod\n    _kickLog.box = box\n    _kickLog.boxText = nil\n    _kickLog.typedOk = nil\n    _kickLog.via = _inputMethod\n    _kickLog.attempts = nil\n    pcall(function() _kickLog:Write("typing start: " .. tostring(code)) end)\n    if _inputMethod ~= "insert" and _inputMethod ~= "vivid" then\n        task.wait(0.001 + math.random() * 0.002)\n    end\n    if myToken ~= _humanTypeToken then\n        return false\n    end\n    if _inputMethod == "vivid" then\n        pcall(function() box:CaptureFocus() end)\n        local uisV = nil\n        pcall(function() uisV = game:GetService("UserInputService") end)\n        if uisV and uisV.GetFocusedTextBox then\n            for _fw = 1, 20 do\n                if myToken ~= _humanTypeToken then\n                    return false\n                end\n                local focusedNow = nil\n                pcall(function() focusedNow = uisV:GetFocusedTextBox() end)\n                if focusedNow == box then\n                    break\n                end\n                task.wait(0.001)\n            end\n        end\n        local vividHolds = {0.001, 0.003, 0.01}\n        local vividOk = false\n        local vividAttempts = 0\n        for attemptV = 1, 3 do\n            vividAttempts = attemptV\n            local curVV = ""\n            pcall(function() curVV = box.Text or "" end)\n            if curVV ~= "" then\n                pcall(function() box.Text = "" end)\n            end\n            local keyFailV = false\n            for k = 1, #code do\n                if not _stealth:Key(string.sub(code, k, k), vividHolds[attemptV]) then\n                    keyFailV = true\n                    break\n                end\n                if myToken ~= _humanTypeToken then\n                    return false\n                end\n            end\n            task.wait(0.001)\n            local typedVV = ""\n            pcall(function() typedVV = box.Text or "" end)\n            if typedVV == code then\n                vividOk = true\n                break\n            end\n            if typedVV ~= "" and #typedVV < #code and string.sub(code, 1, #typedVV) == typedVV then\n                for k = #typedVV + 1, #code do\n                    if not _stealth:Key(string.sub(code, k, k), vividHolds[attemptV]) then\n                        keyFailV = true\n                        break\n                    end\n                    if myToken ~= _humanTypeToken then\n                        return false\n                    end\n                end\n                task.wait(0.001)\n                local typedVV2 = ""\n                pcall(function() typedVV2 = box.Text or "" end)\n                if typedVV2 == code then\n                    vividOk = true\n                    break\n                end\n            end\n            if keyFailV then\n                break\n            end\n        end\n        local finalV = ""\n        pcall(function() finalV = box.Text or "" end)\n        local viaV = "keys"\n        if not vividOk then\n            viaV = "fallback-direct-set"\n            pcall(function() box.Text = code end)\n            pcall(function() finalV = box.Text or "" end)\n        end\n        _kickLog.boxText = finalV\n        _kickLog.typedOk = (finalV == code)\n        _kickLog.via = viaV\n        _kickLog.attempts = vividAttempts\n        _kickLog.code = code\n        _kickLog.method = _inputMethod\n        _kickLog.box = box\n        return myToken == _humanTypeToken\n    end\n    if _inputMethod == "burst" then\n        local curB = ""\n        pcall(function() curB = box.Text or "" end)\n        local prefB = 0\n        local maxB = math.min(#curB, #code)\n        while prefB < maxB and string.sub(curB, prefB + 1, prefB + 1) == string.sub(code, prefB + 1, prefB + 1) do\n            prefB = prefB + 1\n        end\n        if prefB < #curB then\n            pcall(function() box.Text = string.sub(code, 1, prefB) end)\n        end\n        local iB = prefB + 1\n        while iB <= #code do\n            pcall(function() box.Text = string.sub(code, 1, iB) end)\n            task.wait(0.001)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n            iB = iB + 1\n        end\n        local finalB = ""\n        pcall(function() finalB = box.Text or "" end)\n        _kickLog.boxText = finalB\n        _kickLog.typedOk = (finalB == code)\n        _kickLog.via = "burst progressive"\n        _kickLog.attempts = 1\n        return myToken == _humanTypeToken\n    end\n    if _inputMethod == "turbo" then\n        pcall(function() box.Text = code end)\n        task.wait(0.001 + math.random() * 0.002)\n        local finalT = ""\n        pcall(function() finalT = box.Text or "" end)\n        _kickLog.boxText = finalT\n        _kickLog.typedOk = (finalT == code)\n        _kickLog.via = "turbo whole-set"\n        _kickLog.attempts = 1\n        return myToken == _humanTypeToken\n    end\n    if _inputMethod == "insert" then\n        local firstEndI = string.find(code, " ", 1, true)\n        firstEndI = firstEndI and (firstEndI - 1) or #code\n        local curI = ""\n        pcall(function() curI = box.Text or "" end)\n        local prefI = 0\n        local maxI = math.min(#curI, #code)\n        while prefI < maxI and string.sub(curI, prefI + 1, prefI + 1) == string.sub(code, prefI + 1, prefI + 1) do\n            prefI = prefI + 1\n        end\n        if prefI < #curI then\n            pcall(function() box.Text = string.sub(code, 1, prefI) end)\n        end\n        local iI = prefI + 1\n        while iI <= firstEndI do\n            local chunkI = string.sub(code, 1, math.min(iI + 2, firstEndI))\n            pcall(function() box.Text = chunkI end)\n            iI = iI + 3\n        end\n        if firstEndI < #code then\n            pcall(function() box.Text = code end)\n        end\n        local finalI = ""\n        pcall(function() finalI = box.Text or "" end)\n        _kickLog.boxText = finalI\n        _kickLog.typedOk = (finalI == code)\n        _kickLog.via = "insert step1-write rest-insert"\n        _kickLog.attempts = 1\n        return myToken == _humanTypeToken\n    end\n    local current = ""\n    pcall(function() current = box.Text or "" end)\n    local prefix = 0\n    local maxCommon = math.min(#current, #code)\n    while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    local typed = string.sub(code, 1, prefix)\n    if prefix < #current then\n        pcall(function() box.Text = typed end)\n        if _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n    end\n    local chunkSize = 3\n    local typeUntil = #code\n    if _inputMethod == "insert" then\n        local firstSpace = string.find(code, " ", 1, true)\n        if firstSpace then\n            typeUntil = firstSpace - 1\n        end\n    elseif _inputMethod == "perchar" or _inputMethod == "focused" then\n        chunkSize = 1\n    end\n    if _inputMethod == "focused" then\n        pcall(function() box:CaptureFocus() end)\n        task.wait(0.05 + math.random() * 0.1)\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        local curText = ""\n        pcall(function() curText = box.Text or "" end)\n        if curText ~= "" then\n            pcall(function() box.Text = "" end)\n        end\n        for k = 1, #code do\n            if not _stealth:Key(string.sub(code, k, k)) then\n                break\n            end\n            task.wait(0.025 + math.random() * 0.035)\n            if myToken ~= _humanTypeToken then\n                return false\n            end\n        end\n        local typedText = ""\n        pcall(function() typedText = box.Text or "" end)\n        if typedText ~= code then\n            pcall(function() box.Text = code end)\n        end\n        local finalF = ""\n        pcall(function() finalF = box.Text or "" end)\n        _kickLog.boxText = finalF\n        _kickLog.typedOk = (finalF == code)\n        _kickLog.via = "focused keys"\n        _kickLog.attempts = 1\n        task.wait(0.002 + math.random() * 0.004)\n        return myToken == _humanTypeToken\n    end\n    local i = prefix + 1\n    while i <= typeUntil do\n        typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))\n        pcall(function() box.Text = typed end)\n        if _inputMethod == "focused" then\n            task.wait(0.025 + math.random() * 0.035)\n        elseif _inputMethod ~= "insert" then\n            task.wait(0.001 + math.random() * 0.002)\n        end\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        i = i + chunkSize\n    end\n    if _inputMethod == "insert" and typeUntil < #code then\n        if myToken ~= _humanTypeToken then\n            return false\n        end\n        typed = code\n        pcall(function() box.Text = typed end)\n    end\n    local finalG = ""\n    pcall(function() finalG = box.Text or "" end)\n    _kickLog.boxText = finalG\n    _kickLog.typedOk = (finalG == code)\n    _kickLog.via = _inputMethod\n    _kickLog.attempts = 1\n    if _inputMethod ~= "insert" then\n        task.wait(0.002 + math.random() * 0.004)\n    end\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
         label="human-typing-helper")
 
     seg_a = rep(seg_a,
@@ -591,6 +658,7 @@ def main():
     seg_b += (
         "\n\n-- HISANNO core logger: same menu console as setStatus, also usable while turning off.\n"
         "local function logLine(msg, col)\n"
+        "    if _kickLog then _kickLog:Add(msg) end\n"
         "    if not ConsoleOutput then return end\n"
         "    col = col or COLORS.Dim\n"
         '    local line = \'<font color="\' .. col3ToRich(col) .. \'">\' .. tostring(msg) .. "</font>"\n'
@@ -1328,12 +1396,17 @@ def main():
         label="spam-interval-fast")
     seg_d = rep(seg_d,
         '                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait(0.03)\n                    end\n                else\n                    fn()\n                end\n',
-        '                if seenCodes.spam or _inputMethod == \"turbo\" or _inputMethod == \"burst\" or _inputMethod == \"vivid\" then\n                    for _i = 1, 20 do\n                        fn()\n                    end\n                else\n                    fn()\n                end\n',
+        '                if seenCodes.spam or _inputMethod == \"turbo\" or _inputMethod == \"burst\" or _inputMethod == \"vivid\" then\n                    for _i = 1, 20 do\n                        fn()\n                    end\n                else\n                    fn()\n                end\n'
+        '                _kickLog:Write("submit clicked: " .. val)\n',
         label="instant-spam-submit")
     seg_d = rep(seg_d,
         '                task.wait(0.001 + math.random() * 0.003)\n                local typedOk = humanTypeIntoBox(text, val)\n',
         '                if _inputMethod ~= "insert" then\n                    task.wait(0.001 + math.random() * 0.003)\n                end\n                local typedOk = humanTypeIntoBox(text, val)\n',
         label="insert-nowait-pretype")
+    seg_d = rep(seg_d,
+        '                local typedOk = humanTypeIntoBox(text, val)\n',
+        '                local typedOk = humanTypeIntoBox(text, val)\n                _kickLog:Write("typed snapshot: " .. val)\n',
+        label="kicklog-typed-snapshot")
 
     seg_d = rep(seg_d,
         "                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
