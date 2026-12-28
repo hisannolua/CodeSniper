@@ -53,7 +53,7 @@ if type(decoded.spamSubmit) == "boolean" then savedConfig.spamSubmit = decoded.s
 if type(decoded.fastRedeem) == "boolean" then savedConfig.fastRedeem = decoded.fastRedeem end
 if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end
 if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end
-if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, remote = true, turbo = true, ghost = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
+if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, turbo = true, burst = true, vivid = true, remote = true, ghost = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
 if type(decoded.ultraMode) == "boolean" then savedConfig.ultraMode = decoded.ultraMode end
 end
 end
@@ -86,8 +86,9 @@ local _lastBox              = nil
 local _autoAccept           = savedConfig.autoSubmit
 local _insertMode           = savedConfig.insertMode ~= false
 local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
-local _inputMethods         = {"insert", "chunk", "perchar", "focused", "remote", "turbo", "ghost"}
-local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", remote = "Remote", turbo = "Turbo 0.01", ghost = "Ghost 0.01"}
+if _inputMethod == "remote" or _inputMethod == "ghost" then _inputMethod = "vivid" end
+local _inputMethods         = {"insert", "chunk", "perchar", "focused", "turbo", "burst", "vivid"}
+local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", turbo = "Turbo 0.01", burst = "Burst 0.01", vivid = "VIVID 0.001"}
 local _ultraF = { On = false, Token = 0, Conns = {}, DestroyClasses = { Decal = true, Texture = true, SurfaceAppearance = true, ParticleEmitter = true, Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Sound = true, BillboardGui = true, SurfaceGui = true, SpecialMesh = true, Mesh = true, Tool = true, Animation = true, Clouds = true, ForceField = true, Highlight = true, SelectionBox = true, SelectionSphere = true, ReflectionProbe = true, Atmosphere = true, Sky = true, BloomEffect = true, BlurEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, SpringConstraint = true, AlignPosition = true, AlignOrientation = true, RopeConstraint = true, RodConstraint = true, HingeConstraint = true, CylindricalConstraint = true, PrismaticConstraint = true, BallSocketConstraint = true, BodyVelocity = true, BodyGyro = true, BodyPosition = true, BodyForce = true, BodyAngularVelocity = true, VectorForce = true, LinearVelocity = true, AngularVelocity = true, Torque = true, Explosion = true, Shirt = true, Pants = true, UIGradient = true, UIStroke = true } }
 function _ultraF.IsProtected(inst)
 local char = nil
@@ -580,13 +581,13 @@ local ok, vim = pcall(function() return game:GetService("VirtualInputManager") e
 self.vim = (ok and vim) or false
 return self.vim
 end
-function _stealth:Key(ch)
+function _stealth:Key(ch, hold)
 local vim = self:VIM()
 if not vim then return false end
 local kc = self.keys[string.upper(ch)]
 if not kc then return false end
 pcall(function() vim:SendKeyEvent(kc, true, nil) end)
-task.wait(0.02 + math.random() * 0.03)
+task.wait(hold or (0.02 + math.random() * 0.03))
 pcall(function() vim:SendKeyEvent(kc, false, nil) end)
 return true
 end
@@ -721,13 +722,61 @@ return false
 end
 _humanTypeToken = _humanTypeToken + 1
 local myToken = _humanTypeToken
-if _inputMethod ~= "insert" then
+if _inputMethod ~= "insert" and _inputMethod ~= "vivid" then
 task.wait(0.001 + math.random() * 0.002)
 end
 if myToken ~= _humanTypeToken then
 return false
 end
-if _inputMethod == "turbo" or _inputMethod == "ghost" then
+if _inputMethod == "vivid" then
+pcall(function() box:CaptureFocus() end)
+task.wait(0.001)
+if myToken ~= _humanTypeToken then
+return false
+end
+local curV = ""
+pcall(function() curV = box.Text or "" end)
+if curV ~= "" then
+pcall(function() box.Text = "" end)
+end
+for k = 1, #code do
+if not _stealth:Key(string.sub(code, k, k), 0.001) then
+break
+end
+if myToken ~= _humanTypeToken then
+return false
+end
+end
+local typedV = ""
+pcall(function() typedV = box.Text or "" end)
+if typedV ~= code then
+pcall(function() box.Text = code end)
+end
+return myToken == _humanTypeToken
+end
+if _inputMethod == "burst" then
+local curB = ""
+pcall(function() curB = box.Text or "" end)
+local prefB = 0
+local maxB = math.min(#curB, #code)
+while prefB < maxB and string.sub(curB, prefB + 1, prefB + 1) == string.sub(code, prefB + 1, prefB + 1) do
+prefB = prefB + 1
+end
+if prefB < #curB then
+pcall(function() box.Text = string.sub(code, 1, prefB) end)
+end
+local iB = prefB + 1
+while iB <= #code do
+pcall(function() box.Text = string.sub(code, 1, iB) end)
+task.wait(0.001)
+if myToken ~= _humanTypeToken then
+return false
+end
+iB = iB + 1
+end
+return myToken == _humanTypeToken
+end
+if _inputMethod == "turbo" then
 pcall(function() box.Text = code end)
 task.wait(0.001 + math.random() * 0.002)
 return myToken == _humanTypeToken
@@ -812,36 +861,6 @@ if _inputMethod ~= "insert" then
 task.wait(0.002 + math.random() * 0.004)
 end
 return myToken == _humanTypeToken
-end
-
-local _redeemRemote = nil
-local function _tryRemoteRedeem(code)
-if not _redeemRemote then
-local rs = ReplicatedStorage
-if not rs then
-local okRs, gotRs = pcall(function() return game:GetService("ReplicatedStorage") end)
-if okRs then
-rs = gotRs
-end
-end
-if rs then
-local packages = rs:FindFirstChild("Packages")
-local net = packages and packages:FindFirstChild("Net")
-_redeemRemote = (net and net:FindFirstChild("RF_RedeemCode")) or (packages and packages:FindFirstChild("RF_RedeemCode", true)) or rs:FindFirstChild("RF_RedeemCode", true)
-end
-end
-if not _redeemRemote then
-return false, "RF_RedeemCode not found"
-end
-local okCall, res = pcall(function() return _redeemRemote:InvokeServer(code) end)
-if not okCall then
-_redeemRemote = nil
-return false, tostring(res)
-end
-if res == false then
-return false, "remote returned false"
-end
-return true, res
 end
 
 function typeAndSubmitCode(code)
@@ -6041,14 +6060,8 @@ refreshSniperHud("SUBMITTING")
 logLine("Attempting: \"" .. val .. "\"", Color3.fromRGB(100, 200, 255))
 task.spawn(function()
 pcall(function()
-if _inputMethod == "remote" or _inputMethod == "ghost" then
-local okRemote, remoteInfo = _tryRemoteRedeem(val)
-if okRemote then
-setSniperResult(true, val)
-logLine("[remote] Redeemed via RF_RedeemCode: " .. val, Color3.fromRGB(120, 220, 150))
-return
-end
-logLine("[remote] " .. tostring(remoteInfo) .. " - typing into box", Color3.fromRGB(130, 130, 130))
+if _inputMethod == "burst" then
+logLine("[burst] fast progressive 0.001s typing into box", Color3.fromRGB(120, 220, 150))
 end
 local result = LocalPlayer:FindFirstChild("PlayerGui")
 local result = LocalPlayer:FindFirstChild("PlayerGui")
@@ -6114,7 +6127,7 @@ fireFn(mouseButton1Click.Activated)
 end)
 end
 end
-if seenCodes.spam or _inputMethod == "turbo" or _inputMethod == "ghost" then
+if seenCodes.spam or _inputMethod == "turbo" or _inputMethod == "burst" or _inputMethod == "vivid" then
 for _i = 1, 20 do
 fn()
 end
