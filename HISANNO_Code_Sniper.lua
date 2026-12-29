@@ -30,11 +30,9 @@ submitAfter = 3,
 retypeInvalid = false,
 riddleSolver = false,
 spamSubmit = false,
-insertMode = true,
-inputMethod = "insert",
-ultraMode = false,
 fastRedeem = true,
 logAll = true,
+ultraMode = false,
 }
 pcall(function()
 if type(isfile) == "function" and type(readfile) == "function" then
@@ -52,8 +50,6 @@ if type(decoded.riddleSolver) == "boolean" then savedConfig.riddleSolver = decod
 if type(decoded.spamSubmit) == "boolean" then savedConfig.spamSubmit = decoded.spamSubmit end
 if type(decoded.fastRedeem) == "boolean" then savedConfig.fastRedeem = decoded.fastRedeem end
 if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end
-if type(decoded.insertMode) == "boolean" then savedConfig.insertMode = decoded.insertMode end
-if type(decoded.inputMethod) == "string" and ({insert = true, chunk = true, perchar = true, focused = true, turbo = true, burst = true, vivid = true, remote = true, ghost = true})[decoded.inputMethod] then savedConfig.inputMethod = decoded.inputMethod end
 if type(decoded.ultraMode) == "boolean" then savedConfig.ultraMode = decoded.ultraMode end
 end
 end
@@ -72,8 +68,6 @@ riddleSolver = savedConfig.riddleSolver,
 spamSubmit = savedConfig.spamSubmit,
 fastRedeem = savedConfig.fastRedeem,
 logAll = savedConfig.logAll,
-insertMode = savedConfig.insertMode,
-inputMethod = savedConfig.inputMethod,
 ultraMode = savedConfig.ultraMode,
 }))
 end)
@@ -84,11 +78,7 @@ local _enabled              = savedConfig.codeSniper
 local _focused              = nil
 local _lastBox              = nil
 local _autoAccept           = savedConfig.autoSubmit
-local _insertMode           = savedConfig.insertMode ~= false
-local _inputMethod          = savedConfig.inputMethod or (_insertMode and "insert" or "chunk")
-if _inputMethod == "remote" or _inputMethod == "ghost" then _inputMethod = "vivid" end
-local _inputMethods         = {"insert", "chunk", "perchar", "focused", "turbo", "burst", "vivid"}
-local _inputMethodNames     = {insert = "Insert rest", chunk = "Chunked", perchar = "Per-char", focused = "Focused", turbo = "Turbo 0.01", burst = "Burst 0.01", vivid = "VIVID 0.001"}
+local _inputMethod          = "phone"
 local _ultraF = { On = false, Token = 0, Conns = {}, DestroyClasses = { Decal = true, Texture = true, SurfaceAppearance = true, ParticleEmitter = true, Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Sound = true, BillboardGui = true, SurfaceGui = true, SpecialMesh = true, Mesh = true, Tool = true, Animation = true, Clouds = true, ForceField = true, Highlight = true, SelectionBox = true, SelectionSphere = true, ReflectionProbe = true, Atmosphere = true, Sky = true, BloomEffect = true, BlurEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, SpringConstraint = true, AlignPosition = true, AlignOrientation = true, RopeConstraint = true, RodConstraint = true, HingeConstraint = true, CylindricalConstraint = true, PrismaticConstraint = true, BallSocketConstraint = true, BodyVelocity = true, BodyGyro = true, BodyPosition = true, BodyForce = true, BodyAngularVelocity = true, VectorForce = true, LinearVelocity = true, AngularVelocity = true, Torque = true, Explosion = true, Shirt = true, Pants = true, UIGradient = true, UIStroke = true } }
 function _ultraF.IsProtected(inst)
 local char = nil
@@ -680,36 +670,12 @@ end
 
 local _stealth = {
 vim = nil,
-keys = {
-A = Enum.KeyCode.A, B = Enum.KeyCode.B, C = Enum.KeyCode.C, D = Enum.KeyCode.D,
-E = Enum.KeyCode.E, F = Enum.KeyCode.F, G = Enum.KeyCode.G, H = Enum.KeyCode.H,
-I = Enum.KeyCode.I, J = Enum.KeyCode.J, K = Enum.KeyCode.K, L = Enum.KeyCode.L,
-M = Enum.KeyCode.M, N = Enum.KeyCode.N, O = Enum.KeyCode.O, P = Enum.KeyCode.P,
-Q = Enum.KeyCode.Q, R = Enum.KeyCode.R, S = Enum.KeyCode.S, T = Enum.KeyCode.T,
-U = Enum.KeyCode.U, V = Enum.KeyCode.V, W = Enum.KeyCode.W, X = Enum.KeyCode.X,
-Y = Enum.KeyCode.Y, Z = Enum.KeyCode.Z,
-["0"] = Enum.KeyCode.Zero, ["1"] = Enum.KeyCode.One, ["2"] = Enum.KeyCode.Two,
-["3"] = Enum.KeyCode.Three, ["4"] = Enum.KeyCode.Four, ["5"] = Enum.KeyCode.Five,
-["6"] = Enum.KeyCode.Six, ["7"] = Enum.KeyCode.Seven, ["8"] = Enum.KeyCode.Eight,
-["9"] = Enum.KeyCode.Nine, [" "] = Enum.KeyCode.Space,
-["-"] = Enum.KeyCode.Minus, ["_"] = Enum.KeyCode.Underscore,
-},
 }
 function _stealth:VIM()
 if self.vim ~= nil then return self.vim end
 local ok, vim = pcall(function() return game:GetService("VirtualInputManager") end)
 self.vim = (ok and vim) or false
 return self.vim
-end
-function _stealth:Key(ch, hold)
-local vim = self:VIM()
-if not vim then return false end
-local kc = self.keys[string.upper(ch)]
-if not kc then return false end
-local okDown = pcall(function() vim:SendKeyEvent(kc, true, nil) end)
-task.wait(hold or (0.02 + math.random() * 0.03))
-local okUp = pcall(function() vim:SendKeyEvent(kc, false, nil) end)
-return okDown and okUp
 end
 function _stealth:Click(gui)
 local vim = self:VIM()
@@ -955,23 +921,8 @@ if raw then
 pm, pt = string.match(raw, "^([^|]+)|(%d+)")
 end
 _kickLog:ClearPending()
-if pm and pm ~= "vivid" and _inputMethod ~= "vivid" then
-local ageOk = true
-local nowT = nil
-pcall(function() nowT = os.time() end)
-if nowT and pt and tonumber(pt) and nowT - tonumber(pt) > 1800 then
-ageOk = false
-end
-if ageOk then
-_inputMethod = "vivid"
-savedConfig.inputMethod = "vivid"
-savedConfig.insertMode = false
-if seenCodes then
-seenCodes.inputMethod = "vivid"
-end
-saveConfig()
-_kickLog:Note("AUTO-SWITCH vivid after suspected kick method=" .. tostring(pm))
-end
+if pm then
+_kickLog:Note("previous session pending marker method=" .. tostring(pm))
 end
 end
 _kickLog:Note("session start method=" .. tostring(_inputMethod) .. " place=" .. tostring(game.PlaceId))
@@ -995,274 +946,35 @@ _kickLog.attempts = nil
 _kickLog.sets = 0
 _kickLog:ArmPending()
 _kickLog:Note("type-start method=" .. tostring(_kickLog.method) .. " code=" .. tostring(code) .. " boxBefore=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-if _inputMethod ~= "insert" and _inputMethod ~= "vivid" and _inputMethod ~= "burst" then
-task.wait(0.001 + math.random() * 0.002)
-end
-if myToken ~= _humanTypeToken then
-return false
-end
-if _inputMethod == "vivid" then
-pcall(function() box:CaptureFocus() end)
-local uisV = nil
-pcall(function() uisV = game:GetService("UserInputService") end)
-if uisV and uisV.GetFocusedTextBox then
-for _fw = 1, 20 do
-if myToken ~= _humanTypeToken then
-return false
-end
-local focusedNow = nil
-pcall(function() focusedNow = uisV:GetFocusedTextBox() end)
-if focusedNow == box then
-break
-end
-task.wait(0.001)
-end
-end
-local vividHolds = {0.001, 0.003, 0.01}
-local vividOk = false
-local vividAttempts = 0
-for attemptV = 1, 3 do
-vividAttempts = attemptV
-local curVV = ""
-pcall(function() curVV = box.Text or "" end)
-if curVV ~= "" then
-pcall(function() box.Text = "" end)
-end
-local keyFailV = false
-for k = 1, #code do
-if not _stealth:Key(string.sub(code, k, k), vividHolds[attemptV]) then
-keyFailV = true
-break
-end
-if myToken ~= _humanTypeToken then
-return false
-end
-end
-task.wait(0.001)
-local typedVV = ""
-pcall(function() typedVV = box.Text or "" end)
-if typedVV == code then
-vividOk = true
-break
-end
-if typedVV ~= "" and #typedVV < #code and string.sub(code, 1, #typedVV) == typedVV then
-for k = #typedVV + 1, #code do
-if not _stealth:Key(string.sub(code, k, k), vividHolds[attemptV]) then
-keyFailV = true
-break
-end
-if myToken ~= _humanTypeToken then
-return false
-end
-end
-task.wait(0.001)
-local typedVV2 = ""
-pcall(function() typedVV2 = box.Text or "" end)
-if typedVV2 == code then
-vividOk = true
-break
-end
-end
-if keyFailV then
-break
-end
-end
-local finalV = ""
-pcall(function() finalV = box.Text or "" end)
-local viaV = "keys"
-if not vividOk then
-viaV = "fallback-direct-set"
-pcall(function() box.Text = code end)
-pcall(function() finalV = box.Text or "" end)
-end
-_kickLog.boxText = finalV
-_kickLog.typedOk = (finalV == code)
-_kickLog.via = viaV
-_kickLog.attempts = vividAttempts
-_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-_kickLog.code = code
-_kickLog.method = _inputMethod
-_kickLog.box = box
-return myToken == _humanTypeToken
-end
-if _inputMethod == "burst" then
-local curB = ""
-pcall(function() curB = box.Text or "" end)
-local prefB = 0
-local maxB = math.min(#curB, #code)
-while prefB < maxB and string.sub(curB, prefB + 1, prefB + 1) == string.sub(code, prefB + 1, prefB + 1) do
-prefB = prefB + 1
-end
-if prefB < #curB then
-pcall(function() box.Text = string.sub(code, 1, prefB) end)
-end
-local iB = prefB + 1
-while iB <= #code do
-pcall(function() box.Text = string.sub(code, 1, iB) end)
-if myToken ~= _humanTypeToken then
-return false
-end
-iB = iB + 1
-end
-local finalB = ""
-pcall(function() finalB = box.Text or "" end)
-if finalB ~= code then
-pcall(function() box.Text = code end)
-pcall(function() finalB = box.Text or "" end)
-end
-_kickLog.boxText = finalB
-_kickLog.typedOk = (finalB == code)
-_kickLog.via = "burst progressive"
-_kickLog.attempts = 1
-_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-return myToken == _humanTypeToken
-end
-if _inputMethod == "turbo" then
-pcall(function() box.Text = code end)
-task.wait(0.001 + math.random() * 0.002)
-local finalT = ""
-pcall(function() finalT = box.Text or "" end)
-_kickLog.boxText = finalT
-_kickLog.typedOk = (finalT == code)
-_kickLog.via = "turbo whole-set"
-_kickLog.attempts = 1
-_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-return myToken == _humanTypeToken
-end
-if _inputMethod == "insert" then
-local _setsI = 0
-local firstEndI = string.find(code, " ", 1, true)
-firstEndI = firstEndI and (firstEndI - 1) or #code
-local curI = ""
-pcall(function() curI = box.Text or "" end)
-local prefI = 0
-local maxI = math.min(#curI, #code)
-while prefI < maxI and string.sub(curI, prefI + 1, prefI + 1) == string.sub(code, prefI + 1, prefI + 1) do
-prefI = prefI + 1
-end
-if prefI < #curI then
-pcall(function() box.Text = string.sub(code, 1, prefI) end)
-_setsI = _setsI + 1
-end
-local iI = prefI + 1
-while iI <= firstEndI do
-local chunkI = string.sub(code, 1, math.min(iI + 2, firstEndI))
-pcall(function() box.Text = chunkI end)
-_setsI = _setsI + 1
-iI = iI + 3
-end
-if firstEndI < #code then
-local jI = firstEndI + 1
-while jI <= #code do
-local chunkR = string.sub(code, 1, math.min(jI + 2, #code))
-pcall(function() box.Text = chunkR end)
-_setsI = _setsI + 1
-jI = jI + 3
-end
-end
-local finalI = ""
-pcall(function() finalI = box.Text or "" end)
-_kickLog.boxText = finalI
-_kickLog.typedOk = (finalI == code)
-_kickLog.via = "insert step1-write rest-chunked3"
-_kickLog.attempts = 1
-_kickLog.sets = _setsI
-_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-return myToken == _humanTypeToken
-end
-local current = ""
-pcall(function() current = box.Text or "" end)
+local cur = ""
+pcall(function() cur = box.Text or "" end)
 local prefix = 0
-local maxCommon = math.min(#current, #code)
-while prefix < maxCommon and string.sub(current, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do
+local maxCommon = math.min(#cur, #code)
+while prefix < maxCommon and string.sub(cur, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do
 prefix = prefix + 1
 end
-local typed = string.sub(code, 1, prefix)
-if prefix < #current then
-pcall(function() box.Text = typed end)
-if _inputMethod ~= "insert" then
-task.wait(0.001 + math.random() * 0.002)
-end
-if myToken ~= _humanTypeToken then
-return false
-end
-end
-local chunkSize = 3
-local typeUntil = #code
-if _inputMethod == "insert" then
-local firstSpace = string.find(code, " ", 1, true)
-if firstSpace then
-typeUntil = firstSpace - 1
-end
-elseif _inputMethod == "perchar" or _inputMethod == "focused" then
-chunkSize = 1
-end
-if _inputMethod == "focused" then
-pcall(function() box:CaptureFocus() end)
-task.wait(0.05 + math.random() * 0.1)
-if myToken ~= _humanTypeToken then
-return false
-end
-local curText = ""
-pcall(function() curText = box.Text or "" end)
-if curText ~= "" then
-pcall(function() box.Text = "" end)
-end
-for k = 1, #code do
-if not _stealth:Key(string.sub(code, k, k)) then
-break
-end
-task.wait(0.025 + math.random() * 0.035)
-if myToken ~= _humanTypeToken then
-return false
-end
-end
-local typedText = ""
-pcall(function() typedText = box.Text or "" end)
-if typedText ~= code then
-pcall(function() box.Text = code end)
-end
-local finalF = ""
-pcall(function() finalF = box.Text or "" end)
-_kickLog.boxText = finalF
-_kickLog.typedOk = (finalF == code)
-_kickLog.via = "focused keys"
-_kickLog.attempts = 1
-_kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-task.wait(0.002 + math.random() * 0.004)
-return myToken == _humanTypeToken
+if prefix < #cur then
+pcall(function() box.Text = string.sub(code, 1, prefix) end)
+_kickLog.sets = _kickLog.sets + 1
 end
 local i = prefix + 1
-while i <= typeUntil do
-typed = string.sub(code, 1, math.min(i + chunkSize - 1, typeUntil))
-pcall(function() box.Text = typed end)
-if _inputMethod == "focused" then
-task.wait(0.025 + math.random() * 0.035)
-elseif _inputMethod ~= "insert" then
-task.wait(0.001 + math.random() * 0.002)
+while i <= #code do
+local chunk = string.sub(code, 1, math.min(i + 2, #code))
+pcall(function() box.Text = chunk end)
+_kickLog.sets = _kickLog.sets + 1
+i = i + 3
 end
-if myToken ~= _humanTypeToken then
-return false
+local final = ""
+pcall(function() final = box.Text or "" end)
+if final ~= code then
+pcall(function() box.Text = code end)
+pcall(function() final = box.Text or "" end)
 end
-i = i + chunkSize
-end
-if _inputMethod == "insert" and typeUntil < #code then
-if myToken ~= _humanTypeToken then
-return false
-end
-typed = code
-pcall(function() box.Text = typed end)
-end
-local finalG = ""
-pcall(function() finalG = box.Text or "" end)
-_kickLog.boxText = finalG
-_kickLog.typedOk = (finalG == code)
-_kickLog.via = _inputMethod
+_kickLog.boxText = final
+_kickLog.typedOk = (final == code)
+_kickLog.via = "phone progressive3"
 _kickLog.attempts = 1
 _kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-if _inputMethod ~= "insert" then
-task.wait(0.002 + math.random() * 0.004)
-end
 return myToken == _humanTypeToken
 end
 
@@ -1836,15 +1548,13 @@ RetypeState.Position = UDim2.new(1, -50, 0.5, -10)
 
 local InsertCard = makeCard("InputMethod", UDim2.fromOffset(17, 191), UDim2.fromOffset(276, 38))
 makeLabel(InsertCard, "Title", "Input method", UDim2.new(1, -160, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
-local MethodButton = Instance.new("TextButton")
+local MethodButton = Instance.new("TextLabel")
 MethodButton.Name = "Method"
 MethodButton.Size = UDim2.fromOffset(132, 24)
 MethodButton.Position = UDim2.new(1, -144, 0.5, -12)
 MethodButton.BackgroundColor3 = COLORS.Control
 MethodButton.BorderSizePixel = 0
-MethodButton.AutoButtonColor = false
-MethodButton.Active = true
-MethodButton.Text = _inputMethodNames[_inputMethod] or "Insert rest"
+MethodButton.Text = "Phone fast"
 MethodButton.TextSize = 11
 MethodButton.TextColor3 = COLORS.White
 MethodButton.Font = Enum.Font.GothamBold
@@ -1852,15 +1562,6 @@ MethodButton.ZIndex = 5
 MethodButton.Parent = InsertCard
 addCorner(MethodButton, 6)
 addStroke(MethodButton, COLORS.White, 1, 0.88)
-MethodButton.Activated:Connect(function()
-local idx = table.find(_inputMethods, _inputMethod) or 1
-_inputMethod = _inputMethods[idx % #_inputMethods + 1]
-if _kickLog then _kickLog:ClearPending() end
-MethodButton.Text = _inputMethodNames[_inputMethod]
-savedConfig.inputMethod = _inputMethod
-savedConfig.insertMode = _inputMethod == "insert"
-saveConfig()
-end)
 
 local TestCard = makeCard("SelfTest", UDim2.fromOffset(17, 147), UDim2.fromOffset(276, 38))
 makeLabel(TestCard, "Title", "Self-test (fake announcements)", UDim2.new(0, 190, 1, 0), UDim2.fromOffset(12, 0), 11, COLORS.White, Enum.Font.GothamMedium)
@@ -6466,10 +6167,6 @@ refreshSniperHud("SUBMITTING")
 logLine("Attempting: \"" .. val .. "\"", Color3.fromRGB(100, 200, 255))
 task.spawn(function()
 pcall(function()
-if _inputMethod == "burst" then
-logLine("[burst] fast progressive 0.001s typing into box", Color3.fromRGB(120, 220, 150))
-end
-local result = LocalPlayer:FindFirstChild("PlayerGui")
 local result = LocalPlayer:FindFirstChild("PlayerGui")
 local flag = result and result:FindFirstChild("Codes")
 if not flag then
@@ -6505,9 +6202,6 @@ end
 return
 end
 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
-if _inputMethod ~= "insert" and _inputMethod ~= "burst" then
-task.wait(0.001 + math.random() * 0.003)
-end
 local typedOk = humanTypeIntoBox(text, val)
 task.defer(function() _kickLog:Write("typed snapshot: " .. val) end)
 if not typedOk then
@@ -6534,11 +6228,7 @@ fireFn(mouseButton1Click.Activated)
 end)
 end
 end
-if seenCodes.spam or _inputMethod == "turbo" or _inputMethod == "burst" or _inputMethod == "vivid" then
 for _i = 1, 20 do
-fn()
-end
-else
 fn()
 end
 _kickLog:Note("submit clicked: " .. val .. " method=" .. tostring(_inputMethod))
