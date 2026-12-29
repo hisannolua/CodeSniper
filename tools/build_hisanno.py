@@ -255,6 +255,197 @@ def expanded_triggers(existing):
 
     return seen
 
+ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true, codinis = true, codeword = true, passcode = true, keycode = true}
+    local TRIG_WEAK  = {riddle = true, riddles = true, math = true, anagram = true,
+        anagrams = true, solve = true, answer = true, word = true, words = true, keyword = true,
+        password = true, pass = true, secret = true, drop = true, key = true}
+    local TRIG_STOP  = {the = true, a = true, an = true, is = true, are = true, was = true, of = true,
+        to = true, ["in"] = true, on = true, ["for"] = true, ["and"] = true, ["or"] = true,
+        this = true, that = true, it = true, be = true, at = true, by = true, from = true, with = true}
+    local TRIG_USE   = {use = true, usee = true, usse = true, ussee = true, uuse = true,
+        uses = true, used = true, using = true, us = true, ues = true, usr = true}
+    local TRIG_POS   = {og = true, celestial = true, omega = true, last = true, final = true,
+        first = true, new = true, next = true, more = true, today = true, todays = true,
+        bonus = true, promo = true, las = true}
+
+    local function collapseWord(w)
+        local out = {}
+        local last = nil
+        for i = 1, #w do
+            local c = string.sub(w, i, i)
+            if c ~= last then
+                out[#out + 1] = c
+                last = c
+            end
+        end
+        return table.concat(out)
+    end
+
+    local function tokClass(w)
+        local c = collapseWord(w)
+        if TRIG_NOUNS[w] or TRIG_NOUNS[c] then return "noun" end
+        if TRIG_WEAK[w] or TRIG_WEAK[c] then return "weak" end
+        if TRIG_USE[w] or TRIG_USE[c] then return "use" end
+        if TRIG_POS[w] or TRIG_POS[c] then return "pos" end
+        if TRIG_STOP[w] or TRIG_STOP[c] then return "stop" end
+        local rest = string.match(c, "^use(codini.*)$") or string.match(c, "^use(code.*)$")
+        if rest then
+            local rc = collapseWord(rest)
+            if TRIG_NOUNS[rest] or TRIG_NOUNS[rc] or rc == "code" or rc == "codini" then
+                return "use+noun"
+            end
+        end
+        return nil
+    end
+
+    local function trigAccept(lowered, matchStart, matchEnd)
+        if matchEnd < matchStart then return false end
+        local back = matchStart - 1
+        while back >= 1 and string.match(string.sub(lowered, back, back), "%s") do
+            back = back - 1
+        end
+        if string.match(string.sub(lowered, back, back), "[%a%d]") then return false end
+        local lastCh = string.sub(lowered, matchEnd, matchEnd)
+        if string.match(lastCh, "[:;=%-%.,!%?]") then return true end
+        local ahead = matchEnd + 1
+        while ahead <= #lowered and string.match(string.sub(lowered, ahead, ahead), "%s") do
+            ahead = ahead + 1
+        end
+        local nextChar = string.sub(lowered, ahead, ahead)
+        if string.match(nextChar, "[:;=%-%.,!%?]") or string.match(nextChar, "%d")
+            or (string.byte(nextChar, 1) or 0) >= 128 then
+            return true
+        end
+        if nextChar == "" then return true end
+        return false
+    end
+
+    local function trigTokenize(lowered)
+        local toks = {}
+        local n = 0
+        local pos = 1
+        while true do
+            local s, e = string.find(lowered, "[%w_]+", pos)
+            if not s then break end
+            n = n + 1
+            toks[n] = {w = string.sub(lowered, s, e), s = s, e = e}
+            pos = e + 1
+        end
+        return toks, n
+    end
+
+    local function matchCore(lowered)
+        local toks, nt = trigTokenize(lowered)
+        if nt == 0 then return nil end
+        local limit = math.min(nt, 16)
+        local w1cls = tokClass(toks[1].w)
+
+        if w1cls == "use" then
+            local found = nil
+            for i = 2, limit do
+                local cls = tokClass(toks[i].w)
+                if cls == "noun" or cls == "weak" or cls == "use+noun" then
+                    found = i
+                    break
+                end
+            end
+            if found then
+                local pe = found
+                for i = found + 1, limit do
+                    local cls = tokClass(toks[i].w)
+                    if cls == "noun" or cls == "weak" or cls == "stop" or cls == "pos" then
+                        pe = i
+                    else
+                        break
+                    end
+                end
+                if trigAccept(lowered, toks[1].s, toks[pe].e) then
+                    return toks[pe].e
+                end
+                local tailMax = math.min(nt, pe + 3)
+                for i = pe + 1, tailMax do
+                    local ch = string.sub(lowered, toks[i].e + 1, toks[i].e + 1)
+                    if string.match(ch, "[:;=%-%.,!%?]") then
+                        return toks[i].e
+                    end
+                end
+            end
+            return nil
+        end
+
+        local hasNoun = false
+        local hasWeak = false
+        local hasUse = false
+        local pe = 0
+        for i = 1, limit do
+            local cls = tokClass(toks[i].w)
+            if cls == nil then break end
+            pe = i
+            if cls == "noun" then hasNoun = true
+            elseif cls == "weak" then hasWeak = true
+            elseif cls == "use" then hasUse = true
+            elseif cls == "use+noun" then hasUse = true; hasNoun = true
+            end
+        end
+        if pe == 0 then return nil end
+
+        if hasUse and hasNoun then
+            if trigAccept(lowered, toks[1].s, toks[pe].e) then
+                return toks[pe].e
+            end
+        end
+        if hasNoun or hasWeak then
+            if trigAccept(lowered, toks[1].s, toks[pe].e) then
+                return toks[pe].e
+            end
+        end
+        return nil
+    end
+
+    function MatchTrigger(text)
+        local original = string.lower(tostring(text or ""))
+        local leading = string.match(original, "^%s*") or ""
+        local lowered = string.sub(original, #leading + 1)
+        local label, tail = string.match(lowered, "^([%w_]+):%s*(.*)$")
+        if label == "system" or label == "admin" or label == "server" or label == "jumpscare"
+            or label == "devfreez" or label == "global" then
+            lowered = tail
+        end
+        local baseOffset = #original - #lowered
+        if lowered == "" then return nil end
+
+        local endPos = matchCore(lowered)
+        if endPos then
+            return endPos + baseOffset
+        end
+
+        local toks, nt = trigTokenize(lowered)
+        if nt >= 4 and nt <= 24 then
+            local allSingle = true
+            for i = 1, nt do
+                if #toks[i].w ~= 1 then allSingle = false; break end
+            end
+            if allSingle then
+                local joined = string.gsub(lowered, "[%s%-%._]", "")
+                local endJ = matchCore(joined)
+                if endJ then
+                    local acc = 0
+                    for i = 1, nt do
+                        acc = acc + #toks[i].w
+                        if acc >= endJ then
+                            return toks[i].e + baseOffset
+                        end
+                    end
+                    return toks[nt].e + baseOffset
+                end
+            end
+        end
+        return nil
+    end
+
+'''
+
+
 def main():
     ace_lines = ACE_PATH.read_text(encoding="utf-8").splitlines()
     his_lines = HIS_PATH.read_text(encoding="utf-8").splitlines()
@@ -369,21 +560,21 @@ def main():
 
     seg_a = rep(seg_a,
         'local _autoAccept           = savedConfig.autoSubmit\n',
-        'local _autoAccept           = savedConfig.autoSubmit\nlocal _inputMethod          = "phone"\nlocal _ultraF = { On = false, Token = 0, Conns = {}, DestroyClasses = { Decal = true, Texture = true, SurfaceAppearance = true, ParticleEmitter = true, Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Sound = true, BillboardGui = true, SurfaceGui = true, SpecialMesh = true, Mesh = true, Tool = true, Animation = true, Clouds = true, ForceField = true, Highlight = true, SelectionBox = true, SelectionSphere = true, ReflectionProbe = true, Atmosphere = true, Sky = true, BloomEffect = true, BlurEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, SpringConstraint = true, AlignPosition = true, AlignOrientation = true, RopeConstraint = true, RodConstraint = true, HingeConstraint = true, CylindricalConstraint = true, PrismaticConstraint = true, BallSocketConstraint = true, BodyVelocity = true, BodyGyro = true, BodyPosition = true, BodyForce = true, BodyAngularVelocity = true, VectorForce = true, LinearVelocity = true, AngularVelocity = true, Torque = true, Explosion = true, Shirt = true, Pants = true, UIGradient = true, UIStroke = true } }\nfunction _ultraF.IsProtected(inst)\n    local char = nil\n    pcall(function()\n        local lp = Players and Players.LocalPlayer\n        char = lp and lp.Character\n    end)\n    if char then\n        if inst == char then\n            return true\n        end\n        local ok, inside = pcall(function() return inst:IsDescendantOf(char) end)\n        if ok and inside then\n            return true\n        end\n    end\n    return false\nend\nfunction _ultraF.AncestorNamed(o, name)\n    local p = o\n    while p ~= nil do\n        if p.Name == name then return true end\n        p = p.Parent\n    end\n    return false\nend\nfunction _ultraF.IsServiceLevel(o)\n    local par = o.Parent\n    if not par then\n        return true\n    end\n    local pc = par.ClassName\n    return pc == "PlayerGui" or pc == "PlayerScripts" or pc == "Workspace" or pc == "StarterGui" or pc == "CoreGui"\nend\nfunction _ultraF.IsAnimScript(o)\n    local nm = string.lower(o.Name or "")\n    if string.find(nm, "entry", 1, true) or string.find(nm, "board", 1, true) or string.find(nm, "leader", 1, true) or string.find(nm, "shop", 1, true) or string.find(nm, "store", 1, true) or string.find(nm, "buy", 1, true) then\n        return false\n    end\n    local anc = o.Parent\n    while anc ~= nil do\n        local anm = string.lower(anc.Name or "")\n        if string.find(anm, "liveboard", 1, true) or string.find(anm, "leaderboard", 1, true) then\n            return false\n        end\n        anc = anc.Parent\n    end\n    if string.find(nm, "anim", 1, true) then\n        return true\n    end\n    local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag", "scale", "cutscene", "icon"}\n    for _, pat in ipairs(pats) do\n        if string.find(nm, pat, 1, true) then\n            return true\n        end\n    end\n    return false\nend\nfunction _ultraF.IsCreature(o)\n    local p = o\n    local steps = 0\n    local creature = false\n    while p ~= nil and steps < 6 do\n        local nm = string.lower(p.Name or "")\n        if string.find(nm, "brainrot", 1, true) or string.find(nm, "animal", 1, true) then\n            creature = true\n            break\n        end\n        if p.ClassName == "Model" and p.FindFirstChildOfClass then\n            local hum = p:FindFirstChildOfClass("Humanoid")\n            if hum then\n                creature = true\n                break\n            end\n        end\n        p = p.Parent\n        steps = steps + 1\n    end\n    if not creature then\n        return false\n    end\n    local okIn, inside = pcall(function()\n        local lp = Players and Players.LocalPlayer\n        local char = lp and lp.Character\n        if not char then\n            return false\n        end\n        return o:IsDescendantOf(char)\n    end)\n    if okIn and inside then\n        return false\n    end\n    return true\nend\nfunction _ultraF.IsShakeScript(o)\n    local nm = string.lower(o.Name or "")\n    if string.find(nm, "shake", 1, true) or string.find(nm, "recoil", 1, true) or string.find(nm, "tremor", 1, true) or string.find(nm, "wobble", 1, true) or string.find(nm, "jitter", 1, true) or string.find(nm, "cameraoffset", 1, true) then\n        return true\n    end\n    return false\nend\nfunction _ultraF.InstallHapticBlock()\n    if _ultraF._hb then\n        return\n    end\n    _ultraF._hb = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNC = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if _ultraF.On then\n                local m = getnamecallmethod()\n                if m == "SetMotor" or m == "Play" then\n                    local cn = nil\n                    pcall(function() cn = self.ClassName end)\n                    if cn == "HapticService" then\n                        return nil\n                    end\n                elseif m == "BindToRenderStep" then\n                    local nm = select(1, ...)\n                    if type(nm) == "string" then\n                        local lnm = string.lower(nm)\n                        if string.find(lnm, "shake", 1, true) or string.find(lnm, "recoil", 1, true) or string.find(lnm, "cameraoffset", 1, true) then\n                            return nil\n                        end\n                    end\n                end\n            end\n            return oldNC(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\nend\nfunction _ultraF.FreezeInst(o)\n    local cls = o.ClassName\n    if cls == "Animator" then\n        local ok, tracks = pcall(function() return o:GetPlayingAnimationTracks() end)\n        if ok and tracks then\n            for _, tr in ipairs(tracks) do\n                pcall(function() tr:Stop(0) end)\n                pcall(function() tr:Destroy() end)\n            end\n        end\n        if not _ultraF._ah then\n            _ultraF._ah = {}\n        end\n        if not _ultraF._ah[o] then\n            _ultraF._ah[o] = true\n            pcall(function()\n                o.AnimationPlayed:Connect(function(_tr)\n                    pcall(function() _tr:Stop(0) end)\n                    pcall(function() _tr:Destroy() end)\n                end)\n            end)\n        end\n    elseif cls == "ViewportFrame" then\n        if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") then\n            local okDesc, desc = pcall(function() return o:GetDescendants() end)\n            if okDesc and desc then\n                for _, d in ipairs(desc) do\n                    local dc = d.ClassName\n                    if dc == "Animator" then\n                        _ultraF.FreezeInst(d)\n                    elseif dc == "LocalScript" then\n                        if not _ultraF.IsServiceLevel(d) then\n                            pcall(function() d.Enabled = false end)\n                        end\n                    elseif dc == "MeshPart" then\n                        if d.TextureID ~= "" then\n                            pcall(function() d.TextureID = "" end)\n                        end\n                    end\n                end\n            end\n        end\n    elseif cls == "LocalScript" then\n        if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) and (_ultraF.IsAnimScript(o) or _ultraF.IsCreature(o) or _ultraF.IsShakeScript(o)) then\n            pcall(function() o.Enabled = false end)\n        end\n    end\nend\nfunction _ultraF.FreezeAnimations(root)\n    if not root then\n        return\n    end\n    local ok, desc = pcall(function() return root:GetDescendants() end)\n    if not ok or not desc then\n        return\n    end\n    for _, d in ipairs(desc) do\n        pcall(function() _ultraF.FreezeInst(d) end)\n    end\nend\nfunction _ultraF.CancelTweens()\n    local ok, ts = pcall(function() return game:GetService("TweenService") end)\n    if not ok or not ts then\n        return\n    end\n    local ok2, tweens = pcall(function() return ts:GetTweens() end)\n    if ok2 and tweens then\n        for _, tw in ipairs(tweens) do\n            pcall(function() tw:Cancel() end)\n        end\n    end\nend\nfunction _ultraF.ShouldDestroy(inst)\n    local cls = inst.ClassName\n    local byClass = _ultraF.DestroyClasses[cls]\n    local byName = false\n    if cls == "Model" or cls == "Part" or cls == "MeshPart" or cls == "Folder" or cls == "UnionOperation" then\n        local nm = string.lower(inst.Name or "")\n        if string.find(nm, "cutscene", 1, true) or string.find(nm, "particle", 1, true) or string.find(nm, "confetti", 1, true) or string.find(nm, "firework", 1, true) then\n            byName = true\n        end\n    end\n    if cls == "Frame" or cls == "ImageLabel" or cls == "ScreenGui" then\n        local nm2 = string.lower(inst.Name or "")\n        if string.find(nm2, "flash", 1, true) or string.find(nm2, "whiteout", 1, true) or string.find(nm2, "blackout", 1, true) or string.find(nm2, "vignette", 1, true) then\n            if not _ultraF.AncestorNamed(inst, "Codes") then\n                byName = true\n            end\n        end\n    end\n    if not byClass and not byName then\n        return false\n    end\n    if _ultraF.IsProtected(inst) then\n        return false\n    end\n    if _ultraF.AncestorNamed(inst, "HISANNOCodeSniperUI") then\n        return false\n    end\n    if byClass and (cls == "BillboardGui" or cls == "SurfaceGui") then\n        local okDesc, desc = pcall(function() return inst:GetDescendants() end)\n        if okDesc and desc then\n            for _, d in ipairs(desc) do\n                local dc = d.ClassName\n                if dc == "Frame" or dc == "TextButton" or dc == "ImageButton" or dc == "TextBox" then\n                    return false\n                end\n            end\n        end\n    end\n    return true\nend\nfunction _ultraF.SweepRoot(root)\n    if not root then\n        return 0\n    end\n    local removed = 0\n    local hullF = Enum and Enum.CollisionFidelity and Enum.CollisionFidelity.Hull or nil\n    local perfF = Enum and Enum.RenderFidelity and Enum.RenderFidelity.Performance or nil\n    local descendants = root:GetDescendants()\n    local _syield = 0\n    local _stok = _ultraF.Token\n    for _, inst in ipairs(descendants) do\n        _syield = _syield + 1\n        if _syield >= 768 then\n            _syield = 0\n            if _ultraF.On == false or _ultraF.Token ~= _stok then\n                return removed\n            end\n            task.wait()\n        end\n        if inst.Parent ~= nil then\n            if _ultraF.ShouldDestroy(inst) then\n                if pcall(function() inst:Destroy() end) then\n                    removed = removed + 1\n                end\n            else\n                local icls = inst.ClassName\n                if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" or icls == "ViewportFrame" then\n                    pcall(function()\n                        _ultraF.FreezeInst(inst)\n                        if icls == "MeshPart" then\n                            if hullF and inst.CollisionFidelity ~= hullF then\n                                inst.CollisionFidelity = hullF\n                            end\n                            if perfF and inst.RenderFidelity ~= perfF then\n                                inst.RenderFidelity = perfF\n                            end\n                            if inst.CastShadow then\n                                inst.CastShadow = false\n                            end\n                            if inst.TextureID ~= "" and _ultraF.IsCreature(inst) then\n                                inst.TextureID = ""\n                            end\n                        end\n                    end)\n                end\n            end\n        end\n    end\n    return removed\nend\nfunction _ultraF.Sweep()\n    if _G._hisannoBusyUntil and os.clock() < _G._hisannoBusyUntil then\n        return 0\n    end\n    local ws = game:GetService("Workspace")\n    local removed = _ultraF.SweepRoot(ws)\n    pcall(function()\n        ws.Terrain.WaterWaveSize = 0\n        ws.Terrain.WaterWaveSpeed = 0\n        ws.Terrain.WaterTransparency = 1\n        ws.Terrain.Decoration = false\n        ws.GlobalWindSpeed = 0\n    end)\n    pcall(function()\n        local cam = ws.CurrentCamera\n        if cam then\n            cam.CameraType = Enum.CameraType.Custom\n        end\n    end)\n    local lighting = game:GetService("Lighting")\n    pcall(function()\n        lighting.GlobalShadows = false\n        lighting.EnvironmentDiffuseScale = 0\n        lighting.EnvironmentSpecularScale = 0\n    end)\n    pcall(function() lighting.Technology = Enum.Technology.Voxel end)\n    pcall(function()\n        local rend = settings().Rendering\n        if rend.QualityLevel ~= Enum.QualityLevel.Level01 then\n            rend.QualityLevel = Enum.QualityLevel.Level01\n        end\n    end)\n    for _, inst in ipairs(lighting:GetDescendants()) do\n        local cls = inst.ClassName\n        if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or _ultraF.ShouldDestroy(inst) then\n            pcall(function() inst:Destroy() end)\n        end\n    end\n    pcall(function()\n        removed = removed + _ultraF.SweepRoot(game:GetService("SoundService"))\n    end)\n    pcall(function()\n        local lp = Players and Players.LocalPlayer\n        local pg = lp and lp:FindFirstChildOfClass("PlayerGui")\n        if pg then\n            removed = removed + _ultraF.SweepRoot(pg)\n        end\n    end)\n    pcall(function()\n        removed = removed + _ultraF.SweepRoot(game:GetService("StarterGui"))\n    end)\n    if not _ultraF._fz then\n        _ultraF._fz = true\n        pcall(function() _ultraF.FreezeAnimations(game:GetService("PlayerScripts")) end)\n    end\n    pcall(function() _ultraF.CancelTweens() end)\n    return removed\nend\nfunction _ultraF.SetMode(on)\n    _ultraF.On = on\n    for _, c in ipairs(_ultraF.Conns) do\n        pcall(function() c:Disconnect() end)\n    end\n    _ultraF.Conns = {}\n    _ultraF.Token = _ultraF.Token + 1\n    local myToken = _ultraF.Token\n    if not on then\n        return\n    end\n    _ultraF.InstallHapticBlock()\n    local removed = _ultraF.Sweep()\n    local function watch(root)\n        if not root then\n            return\n        end\n        pcall(function()\n            _ultraF.Conns[#_ultraF.Conns + 1] = root.DescendantAdded:Connect(function(inst)\n                if _ultraF.On and _ultraF.Token == myToken then\n                    if _ultraF.ShouldDestroy(inst) then\n                        pcall(function() inst:Destroy() end)\n                    else\n                        local icls = inst.ClassName\n                        if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" or icls == "ViewportFrame" then\n                            pcall(function()\n                                _ultraF.FreezeInst(inst)\n                                if icls == "MeshPart" then\n                                    if Enum and Enum.CollisionFidelity and inst.CollisionFidelity ~= Enum.CollisionFidelity.Hull then\n                                        inst.CollisionFidelity = Enum.CollisionFidelity.Hull\n                                    end\n                                    if Enum and Enum.RenderFidelity and inst.RenderFidelity ~= Enum.RenderFidelity.Performance then\n                                        inst.RenderFidelity = Enum.RenderFidelity.Performance\n                                    end\n                                    if inst.TextureID ~= "" and _ultraF.IsCreature(inst) then\n                                        inst.TextureID = ""\n                                    end\n                                end\n                            end)\n                        end\n                    end\n                end\n            end)\n        end)\n    end\n    watch(game:GetService("Workspace"))\n    pcall(function() watch(game:GetService("PlayerScripts")) end)\n    pcall(function() watch(game:GetService("Lighting")) end)\n    pcall(function() watch(game:GetService("SoundService")) end)\n    pcall(function()\n        local lp = Players and Players.LocalPlayer\n        watch(lp and lp:FindFirstChildOfClass("PlayerGui"))\n    end)\n    task.spawn(function()\n        local _utick = 0\n        while _ultraF.On and _ultraF.Token == myToken do\n            task.wait(1)\n            if _ultraF.On and _ultraF.Token == myToken then\n                pcall(function()\n                    if not _ultraF._hs then\n                        _ultraF._hs = game:GetService("HapticService")\n                    end\n                    local hs = _ultraF._hs\n                    if hs and Enum.UserInputType and Enum.VibrationMotor then\n                        local inputs = {Enum.UserInputType.Gamepad1, Enum.UserInputType.Gamepad2, Enum.UserInputType.Gamepad3, Enum.UserInputType.Gamepad4}\n                        local motors = {Enum.VibrationMotor.Large, Enum.VibrationMotor.Small, Enum.VibrationMotor.LeftTrigger, Enum.VibrationMotor.RightTrigger}\n                        for _, inp in ipairs(inputs) do\n                            for _, mot in ipairs(motors) do\n                                pcall(function() hs:SetMotor(inp, mot, 0) end)\n                            end\n                        end\n                    end\n                end)\n                pcall(function()\n                    local lp = Players and Players.LocalPlayer\n                    local ch = lp and lp.Character\n                    local hum = ch and ch:FindFirstChildOfClass("Humanoid")\n                    if hum then\n                        local co = hum.CameraOffset\n                        if co ~= Vector3.new(0, 0, 0) then\n                            hum.CameraOffset = Vector3.new(0, 0, 0)\n                        end\n                    end\n                end)\n                pcall(function() _ultraF.CancelTweens() end)\n                _utick = _utick + 1\n                if _utick >= 20 then\n                    _utick = 0\n                    _ultraF.Sweep()\n                end\n            end\n        end\n    end)\n    return removed\nend\n',
+        'local _autoAccept           = savedConfig.autoSubmit\nlocal _inputMethod          = "phone"\nlocal _ultraF = { On = false, Token = 0, Conns = {}, DestroyClasses = { Decal = true, Texture = true, SurfaceAppearance = true, ParticleEmitter = true, Trail = true, Beam = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true, Sound = true, BillboardGui = true, SurfaceGui = true, SpecialMesh = true, Mesh = true, Tool = true, Animation = true, Clouds = true, ForceField = true, Highlight = true, SelectionBox = true, SelectionSphere = true, ReflectionProbe = true, Atmosphere = true, Sky = true, BloomEffect = true, BlurEffect = true, ColorCorrectionEffect = true, SunRaysEffect = true, DepthOfFieldEffect = true, SpringConstraint = true, AlignPosition = true, AlignOrientation = true, RopeConstraint = true, RodConstraint = true, HingeConstraint = true, CylindricalConstraint = true, PrismaticConstraint = true, BallSocketConstraint = true, BodyVelocity = true, BodyGyro = true, BodyPosition = true, BodyForce = true, BodyAngularVelocity = true, VectorForce = true, LinearVelocity = true, AngularVelocity = true, Torque = true, Explosion = true, Shirt = true, Pants = true, UIGradient = true, UIStroke = true } }\nfunction _ultraF.IsProtected(inst)\n    local char = nil\n    pcall(function()\n        local lp = Players and Players.LocalPlayer\n        char = lp and lp.Character\n    end)\n    if char then\n        if inst == char then\n            return true\n        end\n        local ok, inside = pcall(function() return inst:IsDescendantOf(char) end)\n        if ok and inside then\n            return true\n        end\n    end\n    return false\nend\nfunction _ultraF.AncestorNamed(o, name)\n    local p = o\n    while p ~= nil do\n        if p.Name == name then return true end\n        p = p.Parent\n    end\n    return false\nend\nfunction _ultraF.IsServiceLevel(o)\n    local par = o.Parent\n    if not par then\n        return true\n    end\n    local pc = par.ClassName\n    return pc == "PlayerGui" or pc == "PlayerScripts" or pc == "Workspace" or pc == "StarterGui" or pc == "CoreGui"\nend\nfunction _ultraF.IsAnimScript(o)\n    local nm = string.lower(o.Name or "")\n    if string.find(nm, "entry", 1, true) or string.find(nm, "board", 1, true) or string.find(nm, "leader", 1, true) or string.find(nm, "shop", 1, true) or string.find(nm, "store", 1, true) or string.find(nm, "buy", 1, true) then\n        return false\n    end\n    local anc = o.Parent\n    while anc ~= nil do\n        local anm = string.lower(anc.Name or "")\n        if string.find(anm, "liveboard", 1, true) or string.find(anm, "leaderboard", 1, true) then\n            return false\n        end\n        anc = anc.Parent\n    end\n    if string.find(nm, "anim", 1, true) then\n        return true\n    end\n    local pats = {"spin", "rotat", "bob", "tween", "idle", "bounce", "pulse", "float", "wave", "dance", "emote", "orbit", "sway", "flap", "wag", "scale", "cutscene", "icon"}\n    for _, pat in ipairs(pats) do\n        if string.find(nm, pat, 1, true) then\n            return true\n        end\n    end\n    return false\nend\nfunction _ultraF.IsCreature(o)\n    local p = o\n    local steps = 0\n    local creature = false\n    while p ~= nil and steps < 6 do\n        local nm = string.lower(p.Name or "")\n        if string.find(nm, "brainrot", 1, true) or string.find(nm, "animal", 1, true) then\n            creature = true\n            break\n        end\n        if p.ClassName == "Model" and p.FindFirstChildOfClass then\n            local hum = p:FindFirstChildOfClass("Humanoid")\n            if hum then\n                creature = true\n                break\n            end\n        end\n        p = p.Parent\n        steps = steps + 1\n    end\n    if not creature then\n        return false\n    end\n    local okIn, inside = pcall(function()\n        local lp = Players and Players.LocalPlayer\n        local char = lp and lp.Character\n        if not char then\n            return false\n        end\n        return o:IsDescendantOf(char)\n    end)\n    if okIn and inside then\n        return false\n    end\n    return true\nend\nfunction _ultraF.IsShakeScript(o)\n    local nm = string.lower(o.Name or "")\n    if string.find(nm, "shake", 1, true) or string.find(nm, "recoil", 1, true) or string.find(nm, "tremor", 1, true) or string.find(nm, "wobble", 1, true) or string.find(nm, "jitter", 1, true) or string.find(nm, "cameraoffset", 1, true) then\n        return true\n    end\n    return false\nend\nfunction _ultraF.InstallHapticBlock()\n    if _ultraF._hb then\n        return\n    end\n    _ultraF._hb = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNC = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if _ultraF.On then\n                local m = getnamecallmethod()\n                if m == "SetMotor" or m == "Play" then\n                    local cn = nil\n                    pcall(function() cn = self.ClassName end)\n                    if cn == "HapticService" then\n                        return nil\n                    end\n                elseif m == "BindToRenderStep" then\n                    local nm = select(1, ...)\n                    if type(nm) == "string" then\n                        local lnm = string.lower(nm)\n                        if string.find(lnm, "shake", 1, true) or string.find(lnm, "recoil", 1, true) or string.find(lnm, "cameraoffset", 1, true) then\n                            return nil\n                        end\n                    end\n                end\n            end\n            return oldNC(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\nend\nfunction _ultraF.FreezeInst(o)\n    local cls = o.ClassName\n    if cls == "Animator" then\n        local ok, tracks = pcall(function() return o:GetPlayingAnimationTracks() end)\n        if ok and tracks then\n            for _, tr in ipairs(tracks) do\n                pcall(function() tr:Stop(0) end)\n                pcall(function() tr:Destroy() end)\n            end\n        end\n        if not _ultraF._ah then\n            _ultraF._ah = {}\n        end\n        if not _ultraF._ah[o] then\n            _ultraF._ah[o] = true\n            pcall(function()\n                o.AnimationPlayed:Connect(function(_tr)\n                    pcall(function() _tr:Stop(0) end)\n                    pcall(function() _tr:Destroy() end)\n                end)\n            end)\n        end\n    elseif cls == "ViewportFrame" then\n        if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") then\n            local okDesc, desc = pcall(function() return o:GetDescendants() end)\n            if okDesc and desc then\n                for _, d in ipairs(desc) do\n                    local dc = d.ClassName\n                    if dc == "Animator" then\n                        _ultraF.FreezeInst(d)\n                    elseif dc == "LocalScript" then\n                        if not _ultraF.IsServiceLevel(d) then\n                            pcall(function() d.Enabled = false end)\n                        end\n                    elseif dc == "MeshPart" then\n                        if d.TextureID ~= "" then\n                            pcall(function() d.TextureID = "" end)\n                        end\n                    end\n                end\n            end\n        end\n    elseif cls == "LocalScript" then\n        if not _ultraF.AncestorNamed(o, "HISANNOCodeSniperUI") and not _ultraF.AncestorNamed(o, "Codes") and not _ultraF.IsServiceLevel(o) and (_ultraF.IsAnimScript(o) or _ultraF.IsCreature(o) or _ultraF.IsShakeScript(o)) then\n            pcall(function() o.Enabled = false end)\n        end\n    end\nend\nfunction _ultraF.FreezeAnimations(root)\n    if not root then\n        return\n    end\n    local ok, desc = pcall(function() return root:GetDescendants() end)\n    if not ok or not desc then\n        return\n    end\n    for _, d in ipairs(desc) do\n        pcall(function() _ultraF.FreezeInst(d) end)\n    end\nend\nfunction _ultraF.CancelTweens()\n    local ok, ts = pcall(function() return game:GetService("TweenService") end)\n    if not ok or not ts then\n        return\n    end\n    local ok2, tweens = pcall(function() return ts:GetTweens() end)\n    if ok2 and tweens then\n        for _, tw in ipairs(tweens) do\n            pcall(function() tw:Cancel() end)\n        end\n    end\nend\nfunction _ultraF.ShouldDestroy(inst)\n    local cls = inst.ClassName\n    local byClass = _ultraF.DestroyClasses[cls]\n    local byName = false\n    if cls == "Model" or cls == "Part" or cls == "MeshPart" or cls == "Folder" or cls == "UnionOperation" then\n        local nm = string.lower(inst.Name or "")\n        if string.find(nm, "cutscene", 1, true) or string.find(nm, "particle", 1, true) or string.find(nm, "confetti", 1, true) or string.find(nm, "firework", 1, true) then\n            byName = true\n        end\n    end\n    if cls == "Frame" or cls == "ImageLabel" or cls == "ScreenGui" then\n        local nm2 = string.lower(inst.Name or "")\n        if string.find(nm2, "flash", 1, true) or string.find(nm2, "whiteout", 1, true) or string.find(nm2, "blackout", 1, true) or string.find(nm2, "vignette", 1, true) then\n            if not _ultraF.AncestorNamed(inst, "Codes") then\n                byName = true\n            end\n        end\n    end\n    if not byClass and not byName then\n        return false\n    end\n    if _ultraF.IsProtected(inst) then\n        return false\n    end\n    if _ultraF.AncestorNamed(inst, "HISANNOCodeSniperUI") then\n        return false\n    end\n    if byClass and (cls == "BillboardGui" or cls == "SurfaceGui") then\n        local okDesc, desc = pcall(function() return inst:GetDescendants() end)\n        if okDesc and desc then\n            for _, d in ipairs(desc) do\n                local dc = d.ClassName\n                if dc == "Frame" or dc == "TextButton" or dc == "ImageButton" or dc == "TextBox" then\n                    return false\n                end\n            end\n        end\n    end\n    return true\nend\nfunction _ultraF.SweepRoot(root)\n    if not root then\n        return 0\n    end\n    local removed = 0\n    local hullF = Enum and Enum.CollisionFidelity and Enum.CollisionFidelity.Hull or nil\n    local perfF = Enum and Enum.RenderFidelity and Enum.RenderFidelity.Performance or nil\n    local descendants = root:GetDescendants()\n    local _syield = 0\n    local _stok = _ultraF.Token\n    for _, inst in ipairs(descendants) do\n        _syield = _syield + 1\n        if _syield >= 768 then\n            _syield = 0\n            if _ultraF.On == false or _ultraF.Token ~= _stok then\n                return removed\n            end\n            task.wait()\n        end\n        if inst.Parent ~= nil then\n            if _ultraF.ShouldDestroy(inst) then\n                if pcall(function() inst:Destroy() end) then\n                    removed = removed + 1\n                end\n            else\n                local icls = inst.ClassName\n                if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" or icls == "ViewportFrame" then\n                    pcall(function()\n                        _ultraF.FreezeInst(inst)\n                        if icls == "MeshPart" then\n                            if hullF and inst.CollisionFidelity ~= hullF then\n                                inst.CollisionFidelity = hullF\n                            end\n                            if perfF and inst.RenderFidelity ~= perfF then\n                                inst.RenderFidelity = perfF\n                            end\n                            if inst.CastShadow then\n                                inst.CastShadow = false\n                            end\n                            if inst.TextureID ~= "" and _ultraF.IsCreature(inst) then\n                                inst.TextureID = ""\n                            end\n                        end\n                    end)\n                end\n            end\n        end\n    end\n    return removed\nend\nfunction _ultraF.Sweep()\n    if _G._hisannoBusyUntil and os.clock() < _G._hisannoBusyUntil then\n        return 0\n    end\n    local ws = game:GetService("Workspace")\n    local removed = _ultraF.SweepRoot(ws)\n    pcall(function()\n        for _, _si in ipairs(ws:GetDescendants()) do\n            if _si:IsA("BasePart") and _si.CastShadow then\n                _si.CastShadow = false\n            end\n        end\n    end)\n    pcall(function()\n        ws.Terrain.WaterWaveSize = 0\n        ws.Terrain.WaterWaveSpeed = 0\n        ws.Terrain.WaterTransparency = 1\n        ws.Terrain.Decoration = false\n        ws.GlobalWindSpeed = 0\n    end)\n    pcall(function()\n        local cam = ws.CurrentCamera\n        if cam then\n            cam.CameraType = Enum.CameraType.Custom\n        end\n    end)\n    local lighting = game:GetService("Lighting")\n    pcall(function()\n        lighting.GlobalShadows = false\n        lighting.EnvironmentDiffuseScale = 0\n        lighting.EnvironmentSpecularScale = 0\n    end)\n    pcall(function() lighting.Technology = Enum.Technology.Voxel end)\n    pcall(function()\n        local rend = settings().Rendering\n        if rend.QualityLevel ~= Enum.QualityLevel.Level01 then\n            rend.QualityLevel = Enum.QualityLevel.Level01\n        end\n    end)\n    for _, inst in ipairs(lighting:GetDescendants()) do\n        local cls = inst.ClassName\n        if cls == "Atmosphere" or cls == "Sky" or cls == "BloomEffect" or cls == "BlurEffect" or cls == "ColorCorrectionEffect" or cls == "SunRaysEffect" or cls == "DepthOfFieldEffect" or _ultraF.ShouldDestroy(inst) then\n            pcall(function() inst:Destroy() end)\n        end\n    end\n    pcall(function()\n        removed = removed + _ultraF.SweepRoot(game:GetService("SoundService"))\n    end)\n    pcall(function()\n        local lp = Players and Players.LocalPlayer\n        local pg = lp and lp:FindFirstChildOfClass("PlayerGui")\n        if pg then\n            removed = removed + _ultraF.SweepRoot(pg)\n        end\n    end)\n    pcall(function()\n        removed = removed + _ultraF.SweepRoot(game:GetService("StarterGui"))\n    end)\n    if not _ultraF._fz then\n        _ultraF._fz = true\n        pcall(function() _ultraF.FreezeAnimations(game:GetService("PlayerScripts")) end)\n    end\n    pcall(function() _ultraF.CancelTweens() end)\n    return removed\nend\nfunction _ultraF.SetMode(on)\n    _ultraF.On = on\n    for _, c in ipairs(_ultraF.Conns) do\n        pcall(function() c:Disconnect() end)\n    end\n    _ultraF.Conns = {}\n    _ultraF.Token = _ultraF.Token + 1\n    local myToken = _ultraF.Token\n    if not on then\n        return\n    end\n    _ultraF.InstallHapticBlock()\n    local removed = _ultraF.Sweep()\n    local function watch(root)\n        if not root then\n            return\n        end\n        pcall(function()\n            _ultraF.Conns[#_ultraF.Conns + 1] = root.DescendantAdded:Connect(function(inst)\n                if _ultraF.On and _ultraF.Token == myToken then\n                    pcall(function()\n                        if inst:IsA("BasePart") and inst.CastShadow then\n                            inst.CastShadow = false\n                        end\n                    end)\n                    if _ultraF.ShouldDestroy(inst) then\n                        pcall(function() inst:Destroy() end)\n                    else\n                        local icls = inst.ClassName\n                        if icls == "Animator" or icls == "LocalScript" or icls == "MeshPart" or icls == "ViewportFrame" then\n                            pcall(function()\n                                _ultraF.FreezeInst(inst)\n                                if icls == "MeshPart" then\n                                    if Enum and Enum.CollisionFidelity and inst.CollisionFidelity ~= Enum.CollisionFidelity.Hull then\n                                        inst.CollisionFidelity = Enum.CollisionFidelity.Hull\n                                    end\n                                    if Enum and Enum.RenderFidelity and inst.RenderFidelity ~= Enum.RenderFidelity.Performance then\n                                        inst.RenderFidelity = Enum.RenderFidelity.Performance\n                                    end\n                                    if inst.TextureID ~= "" and _ultraF.IsCreature(inst) then\n                                        inst.TextureID = ""\n                                    end\n                                end\n                            end)\n                        end\n                    end\n                end\n            end)\n        end)\n    end\n    watch(game:GetService("Workspace"))\n    pcall(function() watch(game:GetService("PlayerScripts")) end)\n    pcall(function() watch(game:GetService("Lighting")) end)\n    pcall(function() watch(game:GetService("SoundService")) end)\n    pcall(function()\n        local lp = Players and Players.LocalPlayer\n        watch(lp and lp:FindFirstChildOfClass("PlayerGui"))\n    end)\n    task.spawn(function()\n        local _utick = 0\n        while _ultraF.On and _ultraF.Token == myToken do\n            task.wait(1)\n            if _ultraF.On and _ultraF.Token == myToken then\n                pcall(function()\n                    if not _ultraF._hs then\n                        _ultraF._hs = game:GetService("HapticService")\n                    end\n                    local hs = _ultraF._hs\n                    if hs and Enum.UserInputType and Enum.VibrationMotor then\n                        local inputs = {Enum.UserInputType.Gamepad1, Enum.UserInputType.Gamepad2, Enum.UserInputType.Gamepad3, Enum.UserInputType.Gamepad4}\n                        local motors = {Enum.VibrationMotor.Large, Enum.VibrationMotor.Small, Enum.VibrationMotor.LeftTrigger, Enum.VibrationMotor.RightTrigger}\n                        for _, inp in ipairs(inputs) do\n                            for _, mot in ipairs(motors) do\n                                pcall(function() hs:SetMotor(inp, mot, 0) end)\n                            end\n                        end\n                    end\n                end)\n                pcall(function()\n                    local lp = Players and Players.LocalPlayer\n                    local ch = lp and lp.Character\n                    local hum = ch and ch:FindFirstChildOfClass("Humanoid")\n                    if hum then\n                        local co = hum.CameraOffset\n                        if co ~= Vector3.new(0, 0, 0) then\n                            hum.CameraOffset = Vector3.new(0, 0, 0)\n                        end\n                    end\n                end)\n                pcall(function() _ultraF.CancelTweens() end)\n                _utick = _utick + 1\n                if _utick >= 20 then\n                    _utick = 0\n                    _ultraF.Sweep()\n                end\n            end\n        end\n    end)\n    return removed\nend\n',
         label="insertmode-state-var")
     seg_a = rep(seg_a,
         '    logAll = true,\n',
-        '    logAll = true,\n    ultraMode = false,\n',
+        '    logAll = true,\n    ultraMode = false,\n    antiLag = true,\n    fpsBoost = false,\n    infJump = false,\n',
         label="ultramode-config-default")
 
     seg_a = rep(seg_a,
         '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n',
-        '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n            if type(decoded.ultraMode) == "boolean" then savedConfig.ultraMode = decoded.ultraMode end\n',
+        '            if type(decoded.logAll) == "boolean" then savedConfig.logAll = decoded.logAll end\n            if type(decoded.ultraMode) == "boolean" then savedConfig.ultraMode = decoded.ultraMode end\n            if type(decoded.antiLag) == "boolean" then savedConfig.antiLag = decoded.antiLag end\n            if type(decoded.fpsBoost) == "boolean" then savedConfig.fpsBoost = decoded.fpsBoost end\n            if type(decoded.infJump) == "boolean" then savedConfig.infJump = decoded.infJump end\n',
         label="ultramode-config-load")
 
     seg_a = rep(seg_a,
         '            logAll = savedConfig.logAll,\n',
-        '            logAll = savedConfig.logAll,\n            ultraMode = savedConfig.ultraMode,\n',
+        '            logAll = savedConfig.logAll,\n            ultraMode = savedConfig.ultraMode,\n            antiLag = savedConfig.antiLag,\n            fpsBoost = savedConfig.fpsBoost,\n            infJump = savedConfig.infJump,\n',
         label="ultramode-config-save")
 
 
@@ -626,7 +817,7 @@ def main():
 
     seg_gui = rep(seg_gui,
         'local function scrollConsoleToBottom()\n    task.defer(function()\n        task.wait()\n        if not Console then return end\n        if updateConsoleCanvas then updateConsoleCanvas() end\n        if not _consoleFollow then return end\n        local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)\n        Console.CanvasPosition = Vector2.new(0, bottom)\n    end)\nend\n',
-        'local function scrollConsoleToBottom()\n    task.defer(function()\n        task.wait()\n        if not Console then return end\n        local function goBottom()\n            if not _consoleFollow then return end\n            if updateConsoleCanvas then updateConsoleCanvas() end\n            _consoleProgrammatic = true\n            local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)\n            Console.CanvasPosition = Vector2.new(0, bottom)\n            task.defer(function()\n                _consoleProgrammatic = false\n            end)\n        end\n        goBottom()\n        task.wait()\n        goBottom()\n    end)\nend\n',
+        'local _scrollQueued = false\nlocal function scrollConsoleToBottom()\n    if _scrollQueued then return end\n    _scrollQueued = true\n    task.defer(function()\n        task.wait()\n        _scrollQueued = false\n        if not Console then return end\n        local function goBottom()\n            if not _consoleFollow then return end\n            if updateConsoleCanvas then updateConsoleCanvas() end\n            _consoleProgrammatic = true\n            local bottom = math.max(0, Console.AbsoluteCanvasSize.Y - Console.AbsoluteWindowSize.Y)\n            Console.CanvasPosition = Vector2.new(0, bottom)\n            task.defer(function()\n                _consoleProgrammatic = false\n            end)\n        end\n        goBottom()\n        task.wait()\n        goBottom()\n    end)\nend\n',
         label="console-follow-v2")
 
     seg_gui = rep(seg_gui,
@@ -651,7 +842,7 @@ def main():
         label="window-height-464")
     seg_gui = rep(seg_gui,
         'BrandFooter.ZIndex = 3\n',
-        'BrandFooter.ZIndex = 3\n\nlocal UltraButton = Instance.new("TextButton")\nUltraButton.Name = "UltraMode"\nUltraButton.Size = UDim2.fromOffset(68, 18)\nUltraButton.Position = UDim2.new(1, -78, 1, -23)\nUltraButton.BackgroundColor3 = COLORS.Control\nUltraButton.BorderSizePixel = 0\nUltraButton.AutoButtonColor = false\nUltraButton.Active = true\nUltraButton.Text = "ULTRA"\nUltraButton.TextSize = 9\nUltraButton.TextColor3 = COLORS.White\nUltraButton.Font = Enum.Font.GothamBold\nUltraButton.ZIndex = 5\nUltraButton.Parent = Window\naddCorner(UltraButton, 6)\nlocal UltraOutline = addStroke(UltraButton, COLORS.White, 1, 0.88)\nfeatureStates["ULTRA MODE"] = savedConfig.ultraMode == true\nlocal function refreshUltraButton()\n    UltraButton.BackgroundColor3 = _ultraF.On and COLORS.Accent or COLORS.Control\n    UltraButton.TextColor3 = _ultraF.On and COLORS.Window or COLORS.White\n    UltraOutline.Transparency = _ultraF.On and 0.62 or 0.88\nend\nrefreshUltraButton()\nlocal _lastUltraToggle = 0\nUltraButton.Activated:Connect(function()\n    if tick() - _lastUltraToggle < 0.35 then return end\n    _lastUltraToggle = tick()\n    local nowOn = not _ultraF.On\n    local removed = _ultraF.SetMode(nowOn)\n    savedConfig.ultraMode = nowOn\n    saveConfig()\n    featureStates["ULTRA MODE"] = nowOn\n    refreshUltraButton()\n    if autoWriteEnabled then\n        if nowOn then\n            appendConsoleStatus("ULTRA MODE -" .. tostring(removed or 0) .. " decor removed", true)\n        else\n            appendConsoleStatus("ULTRA MODE", false)\n        end\n    end\nend)\nif savedConfig.ultraMode then\n    _ultraF.On = true\n    refreshUltraButton()\n    task.defer(function()\n        local removed = _ultraF.SetMode(true)\n        featureStates["ULTRA MODE"] = true\n        if autoWriteEnabled then\n            appendConsoleStatus("ULTRA MODE (auto) -" .. tostring(removed or 0) .. " decor removed", true)\n        end\n    end)\nend\n\n',
+        'BrandFooter.ZIndex = 3\n\nlocal UltraButton = Instance.new("TextButton")\nUltraButton.Name = "UltraMode"\nUltraButton.Size = UDim2.fromOffset(68, 18)\nUltraButton.Position = UDim2.new(1, -78, 1, -23)\nUltraButton.BackgroundColor3 = COLORS.Control\nUltraButton.BorderSizePixel = 0\nUltraButton.AutoButtonColor = false\nUltraButton.Active = true\nUltraButton.Text = "ULTRA"\nUltraButton.TextSize = 9\nUltraButton.TextColor3 = COLORS.White\nUltraButton.Font = Enum.Font.GothamBold\nUltraButton.ZIndex = 5\nUltraButton.Parent = Window\naddCorner(UltraButton, 6)\nlocal UltraOutline = addStroke(UltraButton, COLORS.White, 1, 0.88)\nfeatureStates["ULTRA MODE"] = savedConfig.ultraMode == true\nlocal function refreshUltraButton()\n    UltraButton.BackgroundColor3 = _ultraF.On and COLORS.Accent or COLORS.Control\n    UltraButton.TextColor3 = _ultraF.On and COLORS.Window or COLORS.White\n    UltraOutline.Transparency = _ultraF.On and 0.62 or 0.88\nend\nrefreshUltraButton()\nlocal _lastUltraToggle = 0\nUltraButton.Activated:Connect(function()\n    if tick() - _lastUltraToggle < 0.35 then return end\n    _lastUltraToggle = tick()\n    local nowOn = not _ultraF.On\n    local removed = _ultraF.SetMode(nowOn)\n    savedConfig.ultraMode = nowOn\n    saveConfig()\n    featureStates["ULTRA MODE"] = nowOn\n    refreshUltraButton()\n    if autoWriteEnabled then\n        if nowOn then\n            appendConsoleStatus("ULTRA MODE -" .. tostring(removed or 0) .. " decor removed", true)\n        else\n            appendConsoleStatus("ULTRA MODE", false)\n        end\n    end\nend)\nif savedConfig.ultraMode then\n    _ultraF.On = true\n    refreshUltraButton()\n    task.defer(function()\n        local removed = _ultraF.SetMode(true)\n        featureStates["ULTRA MODE"] = true\n        if autoWriteEnabled then\n            appendConsoleStatus("ULTRA MODE (auto) -" .. tostring(removed or 0) .. " decor removed", true)\n        end\n    end)\nend\n\n\n(function()\nlocal FpsButton = Instance.new(\"TextButton\")\nFpsButton.Name = \"FpsBoost\"\nFpsButton.Size = UDim2.fromOffset(56, 18)\nFpsButton.Position = UDim2.new(1, -140, 1, -23)\nFpsButton.BackgroundColor3 = COLORS.Control\nFpsButton.BorderSizePixel = 0\nFpsButton.AutoButtonColor = false\nFpsButton.Active = true\nFpsButton.Text = \"FPS+\"\nFpsButton.TextSize = 9\nFpsButton.TextColor3 = COLORS.White\nFpsButton.Font = Enum.Font.GothamBold\nFpsButton.ZIndex = 5\nFpsButton.Parent = Window\naddCorner(FpsButton, 6)\nlocal FpsOutline = addStroke(FpsButton, COLORS.White, 1, 0.88)\n\nlocal InfButton = Instance.new(\"TextButton\")\nInfButton.Name = \"InfJump\"\nInfButton.Size = UDim2.fromOffset(56, 18)\nInfButton.Position = UDim2.new(1, -202, 1, -23)\nInfButton.BackgroundColor3 = COLORS.Control\nInfButton.BorderSizePixel = 0\nInfButton.AutoButtonColor = false\nInfButton.Active = true\nInfButton.Text = \"INF JUMP\"\nInfButton.TextSize = 9\nInfButton.TextColor3 = COLORS.White\nInfButton.Font = Enum.Font.GothamBold\nInfButton.ZIndex = 5\nInfButton.Parent = Window\naddCorner(InfButton, 6)\nlocal InfOutline = addStroke(InfButton, COLORS.White, 1, 0.88)\n\nlocal _fpsOn = savedConfig.fpsBoost == true\nlocal _infOn = savedConfig.infJump == true\nlocal _fpsApplied = false\n\nlocal function refreshFpsButton()\n    FpsButton.BackgroundColor3 = _fpsOn and COLORS.Accent or COLORS.Control\n    FpsButton.TextColor3 = _fpsOn and COLORS.Window or COLORS.White\n    FpsOutline.Transparency = _fpsOn and 0.62 or 0.88\nend\n\nlocal function refreshInfButton()\n    InfButton.BackgroundColor3 = _infOn and COLORS.Accent or COLORS.Control\n    InfButton.TextColor3 = _infOn and COLORS.Window or COLORS.White\n    InfOutline.Transparency = _infOn and 0.62 or 0.88\nend\n\nlocal function applyFpsBoost()\n    if not _fpsOn then return end\n    if _fpsApplied then return end\n    _fpsApplied = true\n    pcall(function()\n        local rend = settings().Rendering\n        rend.QualityLevel = Enum.QualityLevel.Level01\n    end)\n    pcall(function()\n        local lighting = game:GetService(\"Lighting\")\n        lighting.GlobalShadows = false\n        lighting.EnvironmentDiffuseScale = 0\n        lighting.EnvironmentSpecularScale = 0\n        lighting.FogEnd = 0\n    end)\n    pcall(function()\n        local ws = game:GetService(\"Workspace\")\n        if ws then\n            for _, d in ipairs(ws:GetDescendants()) do\n                if d:IsA(\"BasePart\") and d.CastShadow then\n                    d.CastShadow = false\n                end\n            end\n        end\n    end)\n    pcall(function()\n        local ts = game:GetService(\"TweenService\")\n        if ts then\n            for _, tw in ipairs(ts:GetTweens()) do\n                pcall(function() tw:Cancel() end)\n            end\n        end\n    end)\nend\n\nlocal _lastFpsToggle = 0\nFpsButton.Activated:Connect(function()\n    if tick() - _lastFpsToggle < 0.35 then return end\n    _lastFpsToggle = tick()\n    _fpsOn = not _fpsOn\n    savedConfig.fpsBoost = _fpsOn\n    saveConfig()\n    _fpsApplied = false\n    refreshFpsButton()\n    if _fpsOn then applyFpsBoost() end\n    if autoWriteEnabled then appendConsoleStatus(\"FPS BOOST\", _fpsOn) end\nend)\nrefreshFpsButton()\nif _fpsOn then\n    task.defer(function()\n        applyFpsBoost()\n        if autoWriteEnabled then appendConsoleStatus(\"FPS BOOST (auto)\", true) end\n    end)\nend\n\nlocal _jumpConn = nil\nlocal function stopInfJump()\n    if _jumpConn then\n        pcall(function() _jumpConn:Disconnect() end)\n        _jumpConn = nil\n    end\nend\nlocal function startInfJump()\n    stopInfJump()\n    _jumpConn = UserInputService.JumpRequest:Connect(function()\n        if not _infOn then return end\n        local ch = Players.LocalPlayer and Players.LocalPlayer.Character\n        local hum = ch and ch:FindFirstChildOfClass(\"Humanoid\")\n        if hum then\n            pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)\n            pcall(function() hum.Jump = true end)\n        end\n    end)\nend\n\nlocal _lastInfToggle = 0\nInfButton.Activated:Connect(function()\n    if tick() - _lastInfToggle < 0.35 then return end\n    _lastInfToggle = tick()\n    _infOn = not _infOn\n    savedConfig.infJump = _infOn\n    saveConfig()\n    refreshInfButton()\n    if _infOn then startInfJump() else stopInfJump() end\n    if autoWriteEnabled then appendConsoleStatus(\"INFINITY JUMP\", _infOn) end\nend)\nrefreshInfButton()\nif _infOn then\n    task.defer(function()\n        startInfJump()\n        if autoWriteEnabled then appendConsoleStatus(\"INFINITY JUMP (auto)\", true) end\n    end)\nend\nif autoWriteEnabled then appendConsoleStatus(\"ANTI-LAG\", savedConfig.antiLag ~= false) end\nend)()',
         label="ultramode-button")
 
 
@@ -729,9 +920,6 @@ def main():
         "        pending = {},\n"
         "        seenCodes = {},\n"
         "        seenMessages = {},\n"
-        "        triggers = {\n"
-        f"{trig_lines},\n"
-        "        },\n"
         "    }\n"
     )
     seg_d = "\n".join(seg_d_lines_before) + "\n" + init_block + "\n" + seg_d_rest
@@ -775,60 +963,10 @@ def main():
         label="hud->console")
 
     # trigger bucket optimisation (first-letter buckets; matcher only ever matches at pos 1)
-    seg_d = rep(seg_d, "    local triggerReady = nil",
-                "    local triggerReady = nil\n    local triggerReadyByFirst = nil", label="bucket-decl-1")
-    seg_d = rep(seg_d,
-        "        triggerReady = {\n        }\n",
-        "        triggerReady = {\n        }\n        triggerReadyByFirst = {\n        }\n",
-        label="bucket-init-1")
-    seg_d = rep(seg_d,
-        "        local function add(value)\n"
-        "            if value ~= \"\" and not seen[value] then\n"
-        "                seen[value] = true\n"
-        "                triggerReady[#triggerReady + 1] = value\n"
-        "            end\n"
-        "        end",
-        "        local function add(value)\n"
-        "            if value ~= \"\" and not seen[value] then\n"
-        "                seen[value] = true\n"
-        "                triggerReady[#triggerReady + 1] = value\n"
-        "                local firstChar = string.sub(value, 1, 1)\n"
-        "                local bucket = triggerReadyByFirst[firstChar]\n"
-        "                if not bucket then\n"
-        "                    bucket = {}\n"
-        "                    triggerReadyByFirst[firstChar] = bucket\n"
-        "                end\n"
-        "                bucket[#bucket + 1] = value\n"
-        "            end\n"
-        "        end",
-        label="bucket-add")
-    seg_d = rep(seg_d, "    local collapsedPhrases = nil",
-                "    local collapsedPhrases = nil\n    local collapsedByFirst = nil", label="bucket-decl-2")
-    seg_d = rep(seg_d,
-        "        collapsedPhrases = {\n        }\n",
-        "        collapsedPhrases = {\n        }\n        collapsedByFirst = {\n        }\n",
-        label="bucket-init-2")
-    seg_d = rep(seg_d,
-        "                    collapsedPhrases[#collapsedPhrases + 1] = collapsed\n",
-        "                    collapsedPhrases[#collapsedPhrases + 1] = collapsed\n"
-        "                    local firstChar = string.sub(collapsed, 1, 1)\n"
-        "                    local bucket = collapsedByFirst[firstChar]\n"
-        "                    if not bucket then\n"
-        "                        bucket = {}\n"
-        "                        collapsedByFirst[firstChar] = bucket\n"
-        "                    end\n"
-        "                    bucket[#bucket + 1] = collapsed\n",
-        label="bucket-collapsed-add")
-    seg_d = rep(seg_d,
-        "        for _, phrase in ipairs(buildReadyPhrases()) do",
-        "        buildReadyPhrases()\n"
-        "        for _, phrase in ipairs(triggerReadyByFirst[string.sub(lowered, 1, 1)] or {}) do",
-        label="bucket-loop-1")
-    seg_d = rep(seg_d,
-        "        for _, collapsed in ipairs(buildCollapsedPhrases()) do",
-        "        buildCollapsedPhrases()\n"
-        "        for _, collapsed in ipairs(collapsedByFirst[string.sub(lowered, 1, 1)] or {}) do",
-        label="bucket-loop-2")
+    # --- FAST TRIGGER ENGINE (O(n) keyword matcher replaces the 136k-variant phrase list)
+    _eng_i = seg_d.index("    local triggerReady = nil\n")
+    _eng_j = seg_d.index("    function CleanAnswer(text, matchEnd)", _eng_i)
+    seg_d = seg_d[:_eng_i] + ENGINE_LUA + seg_d[_eng_j:]
 
     # --- sendChat slice edits
     i0 = seg_d.index("    function sendChat(arg)")
@@ -1293,8 +1431,13 @@ def main():
         label="admin-filter-textchat")
     seg_d = rep(seg_d,
         '        local text = arg.Text\n        if text == nil or text == "" then\n            return \n        end\n',
-        '        local text = arg.Text\n        if text == nil or text == "" then\n            return \n        end\n        local _rawLower = string.lower(text)\n        local _parentObj = arg.Parent\n        local _parentName = _parentObj and string.lower(_parentObj.Name) or ""\n        if not string.find(_rawLower, "code", 1, true)\n            and not string.find(_rawLower, "jumpscare", 1, true)\n            and not string.find(_rawLower, "devfreez", 1, true)\n            and not string.find(_rawLower, "admin", 1, true)\n            and not string.find(_rawLower, "riddle", 1, true)\n            and not string.find(_rawLower, "anagram", 1, true)\n            and not string.find(_rawLower, "math", 1, true)\n            and not string.find(_parentName, "jumpscare", 1, true)\n            and not string.find(_parentName, "devfreez", 1, true)\n            and not string.find(_rawLower, "^%w %w %w ")\n            and not string.find(_rawLower, "^%w %w %w$")\n            and not string.find(_rawLower, " %w %w %w ")\n            and not string.find(_rawLower, " %w %w %w$")\n            and not string.find(text, "[\\128-\\255]") then\n            return\n        end\n',
+        '        local text = arg.Text\n        if text == nil or text == "" then\n            return \n        end\n        local _rawLower = string.lower(text)\n        local _parentObj = arg.Parent\n        local _parentName = _parentObj and string.lower(_parentObj.Name) or ""\n        if not seenCodes.awaitingAnswer\n            and not string.find(_rawLower, "code", 1, true)\n            and not string.find(_rawLower, "codini", 1, true)\n            and not string.find(_rawLower, "secret", 1, true)\n            and not string.find(_rawLower, "pass", 1, true)\n            and not string.find(_rawLower, "word", 1, true)\n            and not string.find(_rawLower, "drop", 1, true)\n            and not string.find(_rawLower, "use", 1, true)\n            and not string.find(_rawLower, "jumpscare", 1, true)\n            and not string.find(_rawLower, "devfreez", 1, true)\n            and not string.find(_rawLower, "admin", 1, true)\n            and not string.find(_rawLower, "riddle", 1, true)\n            and not string.find(_rawLower, "anagram", 1, true)\n            and not string.find(_rawLower, "math", 1, true)\n            and not string.find(_parentName, "jumpscare", 1, true)\n            and not string.find(_parentName, "devfreez", 1, true)\n            and not string.find(_rawLower, "^%w %w %w ")\n            and not string.find(_rawLower, "^%w %w %w$")\n            and not string.find(_rawLower, " %w %w %w ")\n            and not string.find(_rawLower, " %w %w %w$")\n            and not string.find(text, "[\\128-\\255]") then\n            return\n        end\n',
         label="watchlabel-prefilter")
+
+    seg_d = rep(seg_d,
+        '    local function watchLabel(arg)\n        if not arg:IsA("TextLabel") and not arg:IsA("TextButton") then\n            return \n        end\n',
+        '    local _watchSeen = setmetatable({}, { __mode = "k" })\n    local function watchLabel(arg)\n        if not arg:IsA("TextLabel") and not arg:IsA("TextButton") then\n            return \n        end\n        if savedConfig.antiLag ~= false then\n            local _wn = os.clock()\n            if _watchSeen[arg] and _wn - _watchSeen[arg] < 0.05 then\n                return\n            end\n            _watchSeen[arg] = _wn\n        end\n',
+        label="watchlabel-throttle")
 
     seg_d = rep(seg_d,
         '                if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end\n                text.Text = val\n                if seenCodes.fast then\n                    task.wait(0.01) -- fast redeem delay\n                else\n                    task.wait(0.02) -- normal redeem delay (was 0.1s)\n                end\n                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n                    if fireFn then\n                        pcall(function()\n                            fireFn(mouseButton1Click.MouseButton1Click)\n                        end)\n                        pcall(function()\n                            fireFn(mouseButton1Click.Activated)\n                        end)\n                    end\n                end\n                if seenCodes.spam then\n                    for val = 1, 20 do\n                        fn()\n                        task.wait()\n                    end\n                else\n                    fn()\n                end\n                task.wait(0.02)\n                if text.Text == val then\n                    text.Text = ""\n                end\n',
@@ -1339,10 +1482,6 @@ def main():
         '            if codeStepWords(cleaned, math.max(3, seenCodes.wordLimit), false) then\n                pushWords(cleaned, seenCodes.wordLimit)\n                if seenCodes.awaiting then\n                    seenCodes.awaitingAnswer = true\n                    armAwaitExpiry()\n                end\n            else\n',
         label="trigger-partial-arm")
 
-    seg_d = rep(seg_d,
-        '        if not string.find(_rawLower, "code", 1, true)\n',
-        '        if not seenCodes.awaitingAnswer and not string.find(_rawLower, "code", 1, true)\n',
-        label="watchlabel-await-bypass")
     seg_d = rep(seg_d,
         '            if not flag then\n                logMessage(text, "GUI")\n            end\n            return\n        end\n    end\n',
         '            if not flag then\n                logMessage(text, "GUI")\n            end\n            return\n        elseif seenCodes.awaitingAnswer then\n            logMessage(text, "GUI")\n        end\n    end\n',
@@ -1424,22 +1563,7 @@ def main():
         '        elseif seenCodes.awaitingAnswer then\n            logMessage(text, "GUI")\n        end\n',
         '        elseif seenCodes.awaitingAnswer then\n            local _anc = arg.Parent\n            local _ancOk = false\n            while _anc and not _ancOk do\n                local _an = string.lower(_anc.Name or "")\n                if string.find(_an, "announce", 1, true) or string.find(_an, "notif", 1, true) or string.find(_an, "banner", 1, true) or string.find(_an, "jumpscare", 1, true) or string.find(_an, "devfreez", 1, true) then\n                    _ancOk = true\n                end\n                _anc = _anc.Parent\n            end\n            if _ancOk then\n                logMessage(text, "GUI")\n            end\n        end\n',
         label="watchlabel-forward-announce-only")
-    seg_d = rep(seg_d,
-        "or string.match(nextChar, \"%d\") then\n",
-        "or string.match(nextChar, \"%d\") or (string.byte(nextChar, 1) or 0) >= 128 then\n",
-        label="trigger-accept-nonascii")
 
-    seg_d = rep(seg_d,
-        "        for _, phrase in ipairs(triggerReadyByFirst[string.sub(lowered, 1, 1)] or {}) do\n",
-        "        local _readyBucket = triggerReadyByFirst[string.sub(lowered, 1, 1)] or triggerReady\n"
-        "        for _, phrase in ipairs(_readyBucket) do\n",
-        label="trigger-bucket-fallback")
-
-    seg_d = rep(seg_d,
-        "        for _, collapsed in ipairs(collapsedByFirst[string.sub(lowered, 1, 1)] or {}) do\n",
-        "        local _collapsedBucket = collapsedByFirst[string.sub(lowered, 1, 1)] or collapsedPhrases\n"
-        "        for _, collapsed in ipairs(_collapsedBucket) do\n",
-        label="collapsed-bucket-fallback")
 
     # --- pushWords auto-submit: if collected words do not reach the menu
     # limit, submit them after 6s of silence instead of waiting forever

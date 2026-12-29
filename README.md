@@ -203,6 +203,22 @@ ASCII выходит после одного скана без токениза�
   спавн-штормах на USE CODE-ивентах; по именам также сносятся confetti/firework-объекты,
   по классам — Explosion/Shirt/Pants. Выключение
   не восстанавливает удалённое — вернуть эффекты можно только перезаходом в игру.
+**ULTRA v5 (анти-лаг):** свип теперь дополнительно снимает `CastShadow` со ВСЕХ
+BasePart'ов Workspace (раньше только с MeshPart) и с новоспавненных партов
+(watchdog), плюс те же тени снимает FPS+.
+
+- **FPS+** — кнопка `FPS+` в нижнем ряду окна (выбор запоминается, ключ `fpsBoost`):
+  QualityLevel Level01, тени выкл (Lighting.GlobalShadows=false + CastShadow=false у всех
+  партов), environment diffuse/specular = 0, туман выкл, отмена всех активных твинов.
+  Работает отдельно от ULTRA (ULTRA не трогает карту, FPS+ просто делает её лёгкой).
+- **INF JUMP** — кнопка `INF JUMP` в нижнем ряду окна (выбор запоминается, ключ `infJump`):
+  на каждый `UserInputService.JumpRequest` (и кнопка прыжка на телефоне, и Space)
+  персонажу ставится `Humanoid:ChangeState(Jumping)` — прыгать можно бесконечно в воздухе.
+- **ANTI-LAG** (ключ `antiLag`, по умолчанию `true`): троттлинг `watchLabel` (лейбл
+  не чаще раза в 0.05с), склейка `scrollConsoleToBottom` (очередь схлопывается в один
+  отложенный вызов вместо задачи на каждую строку лога). В консоль при старте пишется
+  строка `[setting] ANTI-LAG -> ON/OFF`.
+
 Анти-кик (перехват `Kick()`) оставлен как подстраховка.
 Клик по Submit — всеми способами сразу (Activate + оба сигнала) и FocusLost после печати: одного MouseButton1Click игре мало, с ним сабмит вообще не проходил.
 
@@ -237,26 +253,40 @@ GUI-деревья, контроллеры, getinfo/getconstants/getupvalues х�
 loadstring(game:HttpGet("https://raw.githubusercontent.com/hisannolua/CodeSniper/arena/07785cce-codesniper/tools/find_announcement_gui.lua"))()
 ```
 
-## Триггеры: 604 → 3829 (темы CODE и CODINI)
+## Триггеры: новый O(n) движок (без списка 3829 фраз и без 136k вариантов)
 
-База — оригинальные 604 из референса. Добавлены **только похожие CODE-фразы**
-в том же стиле анонсов игры (без новых существительных типа puzzle/hint и
-без форм `your …` — убрано):
+Старый матчер держал список из 3829 строк (~96 КБ кода) и на старте разворачивал
+его в **136 813** вариантов (двойные/тройные буквы, collapsed-формы), а каждый
+`MatchTrigger` перебирал до 40 000 строк — это и давало лаги на телефоне.
 
-- тиры **OG / CELESTIAL / OMEGA** (+ `THE OG …`) × позиции **FIRST / LAST / FINAL**:
-  `OG USE CODE:`, `CELESTIAL FIRST CODE:`, `OMEGA LAST CODE:`,
-  `LAST OG CODE USE:`, `FINAL CELESTIAL CODE USE:` и т.п. — все порядки слов
-  (`use code`, `code use`, `usecode`) с разделителями `:`, `is:`, `;`, `=`, `...`, `!`;
-- та же тир/позиция тема для riddle/math (в оригинале тир-блоки для них уже были);
-- явные опечатки **USSE CODE: / USEE CODE:** (+ `USSEE`, `UUSE`, с тирами и позициями)
-  — дополнительно к автогенерации удвоенных букв.
-- зеркальное семейство **CODINI** (та же схема, +1349): `USE CODINI:`,
-  `USE CODINI IS:`, `THE LAST CODINI IS:`, `OG LAST CODINI IS:`, `CODINI USE:`,
-  `MORE CODINI?` и т.п., с опечатками `USSE CODINI:`.
+Теперь матчер словарный и O(n): строка режется на слова, каждое слово
+классифицируется (`noun`: code/codes/codini/codinis/codeword/passcode/keycode;
+`weak`: riddle/math/anagram/solve/answer/word/keyword/password/pass/secret/drop/key;
+`use`: use/usee/usse/ussee/uuse/uses/used/using/us; `pos`: og/celestial/omega/last/final/first/new/next/more/today/todays/bonus/promo;
+`stop`: the/is/are/of/to/in/on/for/and/or...), и триггер — это фраза, которая
+с начала строки (после `System:`/`Admin:`/… и `[brackets]`) состоит из этих слов
+и заканчивается разделителем (`: ; = - . , ! ?`), цифрой, не-ASCII или концом строки.
+Скорость: **~11 мкс на вызов** (вместо десятков миллисекунд). Файл похудел
+с 208 КБ до 118 КБ (удалён и список, и разворот вариантов).
 
-Механика сохранена: автогенерация вариантов с удвоенными/утроенными буквами и
-collapsed-матч. Матчер по-прежнему матчит только с начала строки, бакеты по
-первой букве держат скорость (300 матчей — ~0.2s в тесте, сборка фраз ~0.1s).
+**Новое правило (по запросу):** если в начале сообщения есть слово **USE**
+(в любой опечатке: use/usee/usse/ussee/uuse/us) **и** где-то дальше в окне до
+16 слов есть **CODE/CODINI** (или weak-слово) — это автоматически триггер,
+даже если между ними стоят любые слова: `USE OG CODE:`, `USE THE OG CODINI:`,
+`USE ANY CODE NOW:`, `USE BONUS CODE:` — всё ловится. Если после CODE/CODINI
+в пределах пары слов есть `:` и т.п. — тоже триггер.
+Плюс сохранены все прежние формы: `CODE:`, `CODINI IS:`, `OG LAST CODE USE:`,
+`FINAL CELESTIAL CODE:`, `USSE CODE:`, `MORE CODE?`, `riddle:`, `math is:` и т.д.
+Проверено: все 3829 старых триггеров матчатся новым движком (0 пропусков),
+ложных срабатываний на обычных сообщениях/`jumpscare concert`/`lasts 2 min`/`rolled brainrot` нет.
+Разнесённые буквы (`u s e c o d e :`), кириллические омоглифы и zero-width
+по-прежнему нормализуются до матчера.
+
+**GUI-префильтр watchLabel расширен**: раньше пропускал только лейблы со
+словом `code` — `USE THE OG CODINI:` без слова code терялся. Теперь пропускает
+`code/codini/secret/pass/word/drop/use/riddle/anagram/math/…` и всё при `awaitingAnswer`.
+Плюс анти-лаг троттлинг: один и тот же лейбл проверяется не чаще раза в 0.05с
+(отключается ключом `antiLag=false`).
 
 ## Delay: уменьшены
 
