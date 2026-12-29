@@ -2245,7 +2245,10 @@ end
 return nil
 end
 
-local function trigAccept(lowered, matchStart, matchEnd)
+local function trigAccept(lowered, matchStart, matchEnd, strict)
+        
+        
+        
 if matchEnd < matchStart then return false end
 local back = matchStart - 1
 while back >= 1 and string.match(string.sub(lowered, back, back), "%s") do
@@ -2253,6 +2256,19 @@ back = back - 1
 end
 if string.match(string.sub(lowered, back, back), "[%a%d]") then return false end
 local lastCh = string.sub(lowered, matchEnd, matchEnd)
+if strict then
+if string.match(lastCh, "[:;=%-!]") then return true end
+local aheadS = matchEnd + 1
+while aheadS <= #lowered and string.match(string.sub(lowered, aheadS, aheadS), "%s") do
+aheadS = aheadS + 1
+end
+local nextS = string.sub(lowered, aheadS, aheadS)
+if string.match(nextS, "[:;=%-!]") or string.match(nextS, "%d")
+or (string.byte(nextS, 1) or 0) >= 128 then
+return true
+end
+return false
+end
 if string.match(lastCh, "[:;=%-%.,!%?]") then return true end
 local ahead = matchEnd + 1
 while ahead <= #lowered and string.match(string.sub(lowered, ahead, ahead), "%s") do
@@ -2285,11 +2301,23 @@ local function matchCore(lowered)
 local toks, nt = trigTokenize(lowered)
 if nt == 0 then return nil end
 local limit = math.min(nt, 16)
-local w1cls = tokClass(toks[1].w)
 
-if w1cls == "use" then
+        
+        
+        
+        
+local useIdx = nil
+local useMax = math.min(limit, 6)
+for i = 1, useMax do
+if tokClass(toks[i].w) == "use" then
+useIdx = i
+break
+end
+end
+
+if useIdx then
 local found = nil
-for i = 2, limit do
+for i = useIdx + 1, limit do
 local cls = tokClass(toks[i].w)
 if cls == "noun" or cls == "weak" or cls == "use+noun" then
 found = i
@@ -2306,7 +2334,7 @@ else
 break
 end
 end
-if trigAccept(lowered, toks[1].s, toks[pe].e) then
+if trigAccept(lowered, toks[1].s, toks[pe].e, useIdx > 1) then
 return toks[pe].e
 end
 local tailMax = math.min(nt, pe + 3)
@@ -2317,12 +2345,11 @@ return toks[i].e
 end
 end
 end
-return nil
+if useIdx == 1 then return nil end
 end
 
 local hasNoun = false
 local hasWeak = false
-local hasUse = false
 local pe = 0
 for i = 1, limit do
 local cls = tokClass(toks[i].w)
@@ -2330,17 +2357,11 @@ if cls == nil then break end
 pe = i
 if cls == "noun" then hasNoun = true
 elseif cls == "weak" then hasWeak = true
-elseif cls == "use" then hasUse = true
-elseif cls == "use+noun" then hasUse = true; hasNoun = true
+elseif cls == "use+noun" then hasNoun = true
 end
 end
 if pe == 0 then return nil end
 
-if hasUse and hasNoun then
-if trigAccept(lowered, toks[1].s, toks[pe].e) then
-return toks[pe].e
-end
-end
 if hasNoun or hasWeak then
 if trigAccept(lowered, toks[1].s, toks[pe].e) then
 return toks[pe].e

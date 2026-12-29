@@ -298,7 +298,10 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
         return nil
     end
 
-    local function trigAccept(lowered, matchStart, matchEnd)
+    local function trigAccept(lowered, matchStart, matchEnd, strict)
+        -- strict: "use" was not the first word, so require an explicit hard
+        -- separator (":", "=", ";", "!", "-") right after the phrase. Sentence
+        -- text like "Press E to use the code." or "how to use code?" stays out.
         if matchEnd < matchStart then return false end
         local back = matchStart - 1
         while back >= 1 and string.match(string.sub(lowered, back, back), "%s") do
@@ -306,6 +309,19 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
         end
         if string.match(string.sub(lowered, back, back), "[%a%d]") then return false end
         local lastCh = string.sub(lowered, matchEnd, matchEnd)
+        if strict then
+            if string.match(lastCh, "[:;=%-!]") then return true end
+            local aheadS = matchEnd + 1
+            while aheadS <= #lowered and string.match(string.sub(lowered, aheadS, aheadS), "%s") do
+                aheadS = aheadS + 1
+            end
+            local nextS = string.sub(lowered, aheadS, aheadS)
+            if string.match(nextS, "[:;=%-!]") or string.match(nextS, "%d")
+                or (string.byte(nextS, 1) or 0) >= 128 then
+                return true
+            end
+            return false
+        end
         if string.match(lastCh, "[:;=%-%.,!%?]") then return true end
         local ahead = matchEnd + 1
         while ahead <= #lowered and string.match(string.sub(lowered, ahead, ahead), "%s") do
@@ -338,11 +354,23 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
         local toks, nt = trigTokenize(lowered)
         if nt == 0 then return nil end
         local limit = math.min(nt, 16)
-        local w1cls = tokClass(toks[1].w)
 
-        if w1cls == "use" then
+        -- "use" may be anywhere near the start of the announcement, not only the
+        -- first word: "HUH THE USE THIS CODE IS:", "THE OG USE CODE:", "USE OG CODE:".
+        -- When it is not the first word we require an explicit separator (":", "=", ...)
+        -- after the phrase so plain GUI text like "Press E to use code" never triggers.
+        local useIdx = nil
+        local useMax = math.min(limit, 6)
+        for i = 1, useMax do
+            if tokClass(toks[i].w) == "use" then
+                useIdx = i
+                break
+            end
+        end
+
+        if useIdx then
             local found = nil
-            for i = 2, limit do
+            for i = useIdx + 1, limit do
                 local cls = tokClass(toks[i].w)
                 if cls == "noun" or cls == "weak" or cls == "use+noun" then
                     found = i
@@ -359,7 +387,7 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
                         break
                     end
                 end
-                if trigAccept(lowered, toks[1].s, toks[pe].e) then
+                if trigAccept(lowered, toks[1].s, toks[pe].e, useIdx > 1) then
                     return toks[pe].e
                 end
                 local tailMax = math.min(nt, pe + 3)
@@ -370,12 +398,11 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
                     end
                 end
             end
-            return nil
+            if useIdx == 1 then return nil end
         end
 
         local hasNoun = false
         local hasWeak = false
-        local hasUse = false
         local pe = 0
         for i = 1, limit do
             local cls = tokClass(toks[i].w)
@@ -383,17 +410,11 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
             pe = i
             if cls == "noun" then hasNoun = true
             elseif cls == "weak" then hasWeak = true
-            elseif cls == "use" then hasUse = true
-            elseif cls == "use+noun" then hasUse = true; hasNoun = true
+            elseif cls == "use+noun" then hasNoun = true
             end
         end
         if pe == 0 then return nil end
 
-        if hasUse and hasNoun then
-            if trigAccept(lowered, toks[1].s, toks[pe].e) then
-                return toks[pe].e
-            end
-        end
         if hasNoun or hasWeak then
             if trigAccept(lowered, toks[1].s, toks[pe].e) then
                 return toks[pe].e

@@ -282,6 +282,14 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/hisannolua/CodeSniper
 Разнесённые буквы (`u s e c o d e :`), кириллические омоглифы и zero-width
 по-прежнему нормализуются до матчера.
 
+**USE может стоять НЕ первым словом** (patch66): «HUH THE USE THIS CODE IS:»,
+«WAIT THE USE OG CODE:», «SO USE CODE:», «THE OG USE CODINI:», «HEY GUYS WAIT THE USE CODE:» —
+слово use ищется в первых 6 токенах строки, а не только первым. Для таких фраз (use не первый)
+требуется явный жёсткий разделитель сразу после фразы — `:` `;` `=` `!` `-` — чтобы обычный текст
+вроде «Press E to use code», «how to use code?», «I like to use code in games» не срабатывал.
+Если use — первое слово, поведение прежнее (разделитель, цифра, не-ASCII или конец строки).
+`CODE` в этом правиле взаимозаменяем с `CODINI` («HUH THE USE THIS CODINI IS:» работает так же).
+
 **GUI-префильтр watchLabel расширен**: раньше пропускал только лейблы со
 словом `code` — `USE THE OG CODINI:` без слова code терялся. Теперь пропускает
 `code/codini/secret/pass/word/drop/use/riddle/anagram/math/…` и всё при `awaitingAnswer`.
