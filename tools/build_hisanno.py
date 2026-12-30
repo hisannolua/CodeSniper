@@ -298,10 +298,15 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
         return nil
     end
 
-    local function trigAccept(lowered, matchStart, matchEnd, strict)
+    local function trigAccept(lowered, matchStart, matchEnd, strict, allowEos)
         -- strict: "use" was not the first word, so require an explicit hard
         -- separator (":", "=", ";", "!", "-") right after the phrase. Sentence
         -- text like "Press E to use the code." or "how to use code?" stays out.
+        -- allowEos: only phrases that contain "use" (USE CODE / USE THE OG CODINI
+        -- without a colon, as requested) may end the string. Plain noun phrases
+        -- ("CODES", "CODE", "MORE CODES", GUI labels) need a real separator -
+        -- the old engine behaved that way, and accepting them made "CODES" a
+        -- trigger that wiped the words already collected.
         if matchEnd < matchStart then return false end
         local back = matchStart - 1
         while back >= 1 and string.match(string.sub(lowered, back, back), "%s") do
@@ -332,7 +337,13 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
             or (string.byte(nextChar, 1) or 0) >= 128 then
             return true
         end
-        if nextChar == "" then return true end
+        -- allowEos: only a "USE ... CODE/CODINI" phrase may end the line without
+        -- a separator (user rule: USE + CODE present => trigger). Plain nouns
+        -- (CODES / CODE / CODINI labels) need a real separator, like before.
+        if nextChar == "" then
+            if allowEos then return true end
+            return false
+        end
         return false
     end
 
@@ -350,7 +361,7 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
         return toks, n
     end
 
-    local function matchCore(lowered)
+    local function matchCore(lowered, allowEos)
         local toks, nt = trigTokenize(lowered)
         if nt == 0 then return nil end
         local limit = math.min(nt, 16)
@@ -387,7 +398,7 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
                         break
                     end
                 end
-                if trigAccept(lowered, toks[1].s, toks[pe].e, useIdx > 1) then
+                if trigAccept(lowered, toks[1].s, toks[pe].e, useIdx > 1, allowEos and useIdx == 1) then
                     return toks[pe].e
                 end
                 local tailMax = math.min(nt, pe + 3)
@@ -403,27 +414,47 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
 
         local hasNoun = false
         local hasWeak = false
+        local hasPos = false
+        local hasStrong = false
         local pe = 0
         for i = 1, limit do
-            local cls = tokClass(toks[i].w)
+            local w = toks[i].w
+            local cls = tokClass(w)
             if cls == nil then break end
             pe = i
-            if cls == "noun" then hasNoun = true
-            elseif cls == "weak" then hasWeak = true
-            elseif cls == "use+noun" then hasNoun = true
+            if cls == "noun" then
+                hasNoun = true
+                -- "codes"/"codinis" alone are NOT a trigger (a "CODES" label
+                -- in the game GUI fired one and wiped the collected words).
+                local cw = collapseWord(w)
+                if cw ~= "codes" and cw ~= "codinis" then hasStrong = true end
+            elseif cls == "weak" then
+                hasWeak = true
+                hasStrong = true
+            elseif cls == "pos" then
+                hasPos = true
+            elseif cls == "use+noun" then
+                hasNoun = true
+                hasStrong = true
             end
         end
         if pe == 0 then return nil end
 
         if hasNoun or hasWeak then
-            if trigAccept(lowered, toks[1].s, toks[pe].e) then
-                return toks[pe].e
+            if hasStrong or hasPos then
+                if trigAccept(lowered, toks[1].s, toks[pe].e, false, false) then
+                    return toks[pe].e
+                end
             end
         end
         return nil
     end
 
-    function MatchTrigger(text)
+    function MatchTrigger(text, fromGui)
+        -- fromGui: a GUI label ("USE CODE", "CODES" on the redeem window) must
+        -- carry a real separator; only announcements/chat may trigger on a bare
+        -- "USE CODE" without a colon.
+        local allowEos = not fromGui
         local original = string.lower(tostring(text or ""))
         local leading = string.match(original, "^%s*") or ""
         local lowered = string.sub(original, #leading + 1)
@@ -435,7 +466,7 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
         local baseOffset = #original - #lowered
         if lowered == "" then return nil end
 
-        local endPos = matchCore(lowered)
+        local endPos = matchCore(lowered, allowEos)
         if endPos then
             return endPos + baseOffset
         end
@@ -448,7 +479,7 @@ ENGINE_LUA = '''    local TRIG_NOUNS = {code = true, codes = true, codini = true
             end
             if allSingle then
                 local joined = string.gsub(lowered, "[%s%-%._]", "")
-                local endJ = matchCore(joined)
+                local endJ = matchCore(joined, allowEos)
                 if endJ then
                     local acc = 0
                     for i = 1, nt do
@@ -1180,6 +1211,20 @@ def main():
         "            if string.find(find, \"jumpscare\", 1, true) or string.find(find, \"devfreez\", 1, true) or string.find(find, \"system\", 1, true) or string.find(find, \"admin\", 1, true) or string.find(find, \"server\", 1, true) or string.find(find, \"announcement\", 1, true) or string.find(find, \"announce\", 1, true) or string.find(find, \"broadcast\", 1, true) or string.find(find, \"notification\", 1, true) or string.find(find, \"global\", 1, true) then\n",
         label="logmessage-prefix-strip")
 
+    # --- GUI triggers need a real separator: the redeem window has plain
+    # "USE CODE" / "CODES" labels that must never start a new trigger.
+    seg_d = rep(seg_d,
+        "        if MatchTrigger(str) then\n",
+        "        if MatchTrigger(str, true) then\n",
+        label="watchlabel-gui-strict-trigger")
+
+    # --- logMessage: a GUI-sourced text needs a real separator too, otherwise
+    # a plain "USE CODE" label forwarded during awaiting would wipe the words.
+    seg_d = rep(seg_d,
+        "        local matchEnd = MatchTrigger(lowered)\n",
+        "        local matchEnd = MatchTrigger(lowered, lowerText == \"gui\")\n",
+        label="logmessage-gui-strict-trigger")
+
     # --- watchLabel: same bracket-prefix strip for its trigger check.
     seg_d = rep(seg_d,
         "        local result = stripHtml(text)\n"
@@ -1457,7 +1502,7 @@ def main():
 
     seg_d = rep(seg_d,
         '    local function watchLabel(arg)\n        if not arg:IsA("TextLabel") and not arg:IsA("TextButton") then\n            return \n        end\n',
-        '    local _watchSeen = setmetatable({}, { __mode = "k" })\n    local function watchLabel(arg)\n        if not arg:IsA("TextLabel") and not arg:IsA("TextButton") then\n            return \n        end\n        if savedConfig.antiLag ~= false then\n            local _wn = os.clock()\n            if _watchSeen[arg] and _wn - _watchSeen[arg] < 0.05 then\n                return\n            end\n            _watchSeen[arg] = _wn\n        end\n',
+        '    local _watchSeen = setmetatable({}, { __mode = "k" })\n    local _watchText = setmetatable({}, { __mode = "k" })\n    local _watchScheduled = setmetatable({}, { __mode = "k" })\n    local function watchLabel(arg)\n        if not arg:IsA("TextLabel") and not arg:IsA("TextButton") then\n            return \n        end\n        if savedConfig.antiLag ~= false then\n            local _wn = os.clock()\n            local _wt = tostring(arg.Text or "")\n            -- Throttle ONLY a repeat of the SAME text. A new word in the label\n            -- always goes through (throttling by clock alone dropped words).\n            if not seenCodes.awaitingAnswer and _watchSeen[arg] and _watchText[arg] == _wt and _wn - _watchSeen[arg] < 0.05 then\n                if not _watchScheduled[arg] then\n                    _watchScheduled[arg] = true\n                    task.delay(0.06, function()\n                        _watchScheduled[arg] = nil\n                        if seenCodes.enabled and arg.Parent ~= nil then\n                            watchLabel(arg)\n                        end\n                    end)\n                end\n                return\n            end\n            _watchSeen[arg] = _wn\n            _watchText[arg] = _wt\n        end\n',
         label="watchlabel-throttle")
 
     seg_d = rep(seg_d,

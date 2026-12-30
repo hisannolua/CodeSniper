@@ -2245,7 +2245,12 @@ end
 return nil
 end
 
-local function trigAccept(lowered, matchStart, matchEnd, strict)
+local function trigAccept(lowered, matchStart, matchEnd, strict, allowEos)
+        
+        
+        
+        
+        
         
         
         
@@ -2279,7 +2284,13 @@ if string.match(nextChar, "[:;=%-%.,!%?]") or string.match(nextChar, "%d")
 or (string.byte(nextChar, 1) or 0) >= 128 then
 return true
 end
-if nextChar == "" then return true end
+        
+        
+        
+if nextChar == "" then
+if allowEos then return true end
+return false
+end
 return false
 end
 
@@ -2297,7 +2308,7 @@ end
 return toks, n
 end
 
-local function matchCore(lowered)
+local function matchCore(lowered, allowEos)
 local toks, nt = trigTokenize(lowered)
 if nt == 0 then return nil end
 local limit = math.min(nt, 16)
@@ -2334,7 +2345,7 @@ else
 break
 end
 end
-if trigAccept(lowered, toks[1].s, toks[pe].e, useIdx > 1) then
+if trigAccept(lowered, toks[1].s, toks[pe].e, useIdx > 1, allowEos and useIdx == 1) then
 return toks[pe].e
 end
 local tailMax = math.min(nt, pe + 3)
@@ -2350,27 +2361,47 @@ end
 
 local hasNoun = false
 local hasWeak = false
+local hasPos = false
+local hasStrong = false
 local pe = 0
 for i = 1, limit do
-local cls = tokClass(toks[i].w)
+local w = toks[i].w
+local cls = tokClass(w)
 if cls == nil then break end
 pe = i
-if cls == "noun" then hasNoun = true
-elseif cls == "weak" then hasWeak = true
-elseif cls == "use+noun" then hasNoun = true
+if cls == "noun" then
+hasNoun = true
+                
+                
+local cw = collapseWord(w)
+if cw ~= "codes" and cw ~= "codinis" then hasStrong = true end
+elseif cls == "weak" then
+hasWeak = true
+hasStrong = true
+elseif cls == "pos" then
+hasPos = true
+elseif cls == "use+noun" then
+hasNoun = true
+hasStrong = true
 end
 end
 if pe == 0 then return nil end
 
 if hasNoun or hasWeak then
-if trigAccept(lowered, toks[1].s, toks[pe].e) then
+if hasStrong or hasPos then
+if trigAccept(lowered, toks[1].s, toks[pe].e, false, false) then
 return toks[pe].e
+end
 end
 end
 return nil
 end
 
-function MatchTrigger(text)
+function MatchTrigger(text, fromGui)
+        
+        
+        
+local allowEos = not fromGui
 local original = string.lower(tostring(text or ""))
 local leading = string.match(original, "^%s*") or ""
 local lowered = string.sub(original, #leading + 1)
@@ -2382,7 +2413,7 @@ end
 local baseOffset = #original - #lowered
 if lowered == "" then return nil end
 
-local endPos = matchCore(lowered)
+local endPos = matchCore(lowered, allowEos)
 if endPos then
 return endPos + baseOffset
 end
@@ -2395,7 +2426,7 @@ if #toks[i].w ~= 1 then allSingle = false; break end
 end
 if allSingle then
 local joined = string.gsub(lowered, "[%s%-%._]", "")
-local endJ = matchCore(joined)
+local endJ = matchCore(joined, allowEos)
 if endJ then
 local acc = 0
 for i = 1, nt do
@@ -2976,7 +3007,7 @@ if lower == nil then
 return 
 end
 local lowerText = string.lower(tostring(lower))
-local matchEnd = MatchTrigger(lowered)
+local matchEnd = MatchTrigger(lowered, lowerText == "gui")
 local flag = lowerText == "system" or lowerText == "global" or lowerText == "admin" or lowerText == "server" or lowerText == "jumpscare" or lowerText == "devfreez" or lowerText == "ridle"
 local expectedAnswer = seenCodes.awaiting and seenCodes.awaitingAnswer
 local guiUseCode = lowerText == "gui" and matchEnd ~= nil
@@ -3074,16 +3105,31 @@ local mt = setmetatable({
 __mode = "k",
 })
 local _watchSeen = setmetatable({}, { __mode = "k" })
+local _watchText = setmetatable({}, { __mode = "k" })
+local _watchScheduled = setmetatable({}, { __mode = "k" })
 local function watchLabel(arg)
 if not arg:IsA("TextLabel") and not arg:IsA("TextButton") then
 return 
 end
 if savedConfig.antiLag ~= false then
 local _wn = os.clock()
-if _watchSeen[arg] and _wn - _watchSeen[arg] < 0.05 then
+local _wt = tostring(arg.Text or "")
+            
+            
+if not seenCodes.awaitingAnswer and _watchSeen[arg] and _watchText[arg] == _wt and _wn - _watchSeen[arg] < 0.05 then
+if not _watchScheduled[arg] then
+_watchScheduled[arg] = true
+task.delay(0.06, function()
+_watchScheduled[arg] = nil
+if seenCodes.enabled and arg.Parent ~= nil then
+watchLabel(arg)
+end
+end)
+end
 return
 end
 _watchSeen[arg] = _wn
+_watchText[arg] = _wt
 end
 if arg:IsDescendantOf(absoluteSize) then
 return 
@@ -3181,7 +3227,7 @@ end
 logMessage(text, defaultSrc)
 return 
 end
-if MatchTrigger(str) then
+if MatchTrigger(str, true) then
 local flag = false
 local prefix = string.match(result, "([%w_]+):%s")
 if prefix and HSN.Players:FindFirstChild(prefix) then
