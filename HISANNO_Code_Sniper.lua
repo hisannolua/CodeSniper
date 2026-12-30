@@ -571,9 +571,7 @@ local _pendingRejectedToken = 0
 local SUBMIT_DELAY = savedConfig.fastRedeem == false and 0.03 or 0.01 
 local seenCodes = nil 
 
-local getupvalues = (debug and debug.getupvalues) or getupvalues
 local getconns    = getconnections or (debug and debug.getconnections)
-local setupv      = (debug and debug.setupvalue) or setupvalue
 
 
 local httpRequest   = (syn and syn.request) or (http and http.request) or request or http_request
@@ -821,66 +819,29 @@ end
 local function clickButton(btn)
 if not btn then return false end
 _stealth:Click(btn)
-local methods = {}
-    
-methods[#methods+1] = function() btn.MouseButton1Click:Fire() end
-methods[#methods+1] = function() btn.Activated:Fire() end
-    
+task.wait(0.12 + math.random() * 0.08)
+local actOk = pcall(function() btn:Activate() end)
+if not actOk then
+pcall(function() btn.Activated:Fire() end)
+end
+task.wait(0.10 + math.random() * 0.06)
 if typeof(firesignal) == "function" then
-methods[#methods+1] = function() firesignal(btn.MouseButton1Click) end
-methods[#methods+1] = function() firesignal(btn.Activated) end
+pcall(function() firesignal(btn.MouseButton1Click) end)
 end
-    
-if typeof(getconns) == "function" then
-methods[#methods+1] = function()
-local ok, cs = pcall(getconns, btn.MouseButton1Click)
-if ok and type(cs) == "table" then
-for _, c in ipairs(cs) do pcall(function() c:Fire() end) end
-end
-local ok2, cs2 = pcall(getconns, btn.Activated)
-if ok2 and type(cs2) == "table" then
-for _, c in ipairs(cs2) do pcall(function() c:Fire() end) end
-end
-end
-end
-    
-if typeof(fireclick) == "function" then
-methods[#methods+1] = function() fireclick(btn) end
-end
-    
-local anyOk = false
-for _, fn in ipairs(methods) do
-local ok = pcall(fn)
-anyOk = anyOk or ok
-end
-return anyOk
+return true
 end
 
 local function fireBoxFocusLost(box)
 if not box then return false end
 local anyFired = false
-    
 if typeof(firesignal) == "function" then
 local ok = pcall(firesignal, box.FocusLost, true)
 anyFired = anyFired or ok
 end
-    
-if typeof(getconns) == "function" then
+if not anyFired and typeof(getconns) == "function" then
 local ok, cs = pcall(getconns, box.FocusLost)
 if ok and type(cs) == "table" then
 for _, c in ipairs(cs) do
-local fn
-pcall(function() fn = c.Function end)
-if fn and typeof(getupvalues) == "function" and typeof(setupv) == "function" then
-local uOk, ups = pcall(getupvalues, fn)
-if uOk and type(ups) == "table" then
-for i, v in pairs(ups) do
-if type(v) == "boolean" and v == true then
-pcall(setupv, fn, i, false)
-end
-end
-end
-end
 local fOk = pcall(function()
 if c.Enabled ~= false then c:Fire(true) end
 end)
@@ -888,50 +849,9 @@ anyFired = anyFired or fOk
 end
 end
 end
-    
 return anyFired
 end
 
-local _antiKickInstalled = false
-local function installAntiKick()
-if _antiKickInstalled then
-return
-end
-_antiKickInstalled = true
-pcall(function()
-if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then
-return
-end
-local mt = getrawmetatable(game)
-if not mt or not mt.__namecall then
-return
-end
-local oldNamecall = mt.__namecall
-setreadonly(mt, false)
-mt.__namecall = newcclosure(function(self, ...)
-if getnamecallmethod() == "Kick" then
-local _kickArg = select(1, ...)
-pcall(function() _kickLog:Write("KICK namecall intercepted: " .. tostring(_kickArg)) end)
-return nil
-end
-return oldNamecall(self, ...)
-end)
-setreadonly(mt, true)
-end)
-pcall(function()
-local hook = hookFn or hookfunction
-local players = game:GetService("Players")
-local lp = players and players.LocalPlayer
-if hook and lp and lp.Kick then
-hook(lp.Kick, function(...)
-local _kickArg = select(1, ...)
-pcall(function() _kickLog:Write("KICK Player.Kick intercepted: " .. tostring(_kickArg)) end)
-return nil
-end)
-end
-end)
-end
-installAntiKick()
 pcall(function()
 if type(readfile) == "function" and type(isfile) == "function" and isfile("HISANNO_kick_pending.txt") then
 local raw = nil
@@ -967,6 +887,13 @@ _kickLog.attempts = nil
 _kickLog.sets = 0
 _kickLog:ArmPending()
 _kickLog:Note("type-start method=" .. tostring(_kickLog.method) .. " code=" .. tostring(code) .. " boxBefore=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
+local stripped = string.gsub(code, "%s", "")
+local function boxMatches(text)
+if text == code then
+return true
+end
+return stripped ~= code and text == stripped
+end
 local cur = ""
 pcall(function() cur = box.Text or "" end)
 local prefix = 0
@@ -980,23 +907,30 @@ _kickLog.sets = _kickLog.sets + 1
 end
 local i = prefix + 1
 while i <= #code do
+if myToken ~= _humanTypeToken then
+return nil
+end
 local chunk = string.sub(code, 1, math.min(i + 2, #code))
 pcall(function() box.Text = chunk end)
 _kickLog.sets = _kickLog.sets + 1
 i = i + 3
+task.wait(0.03 + math.random() * 0.05)
+end
+if myToken ~= _humanTypeToken then
+return nil
 end
 local final = ""
 pcall(function() final = box.Text or "" end)
-if final ~= code then
+if not boxMatches(final) then
 pcall(function() box.Text = code end)
 pcall(function() final = box.Text or "" end)
 end
 _kickLog.boxText = final
-_kickLog.typedOk = (final == code)
-_kickLog.via = "phone progressive3"
+_kickLog.typedOk = boxMatches(final) == true
+_kickLog.via = "phone progressive3 paced"
 _kickLog.attempts = 1
 _kickLog:Note("typed via=" .. tostring(_kickLog.via) .. " attempts=" .. tostring(_kickLog.attempts) .. " sets=" .. tostring(_kickLog.sets) .. " ok=" .. tostring(_kickLog.typedOk) .. " box=" .. _kickLog:BoxText() .. " focused=" .. _kickLog:Focused())
-return myToken == _humanTypeToken
+return (myToken == _humanTypeToken) and _kickLog.typedOk == true
 end
 
 function typeAndSubmitCode(code)
@@ -2519,7 +2453,7 @@ local flag = result and result:FindFirstChild("Codes")
 local codesFolder = flag and flag:FindFirstChild("Codes")
 local redeemGui = codesFolder and codesFolder:FindFirstChild("CodeRedeem")
 local text = redeemGui and redeemGui:FindFirstChild("TextBox")
-if text then
+if text and seenCodes.sniperStatus ~= "SUBMITTING" then
 humanTypeIntoBox(text, arg)
 end
 end)
@@ -2591,7 +2525,10 @@ end
 if rememberPendingSubmission then rememberPendingSubmission(text, val, true) end
 local typedOk = humanTypeIntoBox(text, val)
 task.defer(function() _kickLog:Write("typed snapshot: " .. val) end)
-if not typedOk then
+if typedOk == nil then
+return
+end
+if typedOk == false then
 local okFb, msgFb = typeAndSubmitCode(val)
 if okFb then
 setSniperResult(true, val)
@@ -2603,6 +2540,8 @@ return
 end
 local function fn()
 _stealth:Click(mouseButton1Click)
+end
+local function fnSynth()
 pcall(function()
 mouseButton1Click:Activate()
 end)
@@ -2615,10 +2554,28 @@ fireFn(mouseButton1Click.Activated)
 end)
 end
 end
-for _i = 1, 20 do
-fn()
+local _subAnswered = function()
+local _st = tostring(seenCodes.sniperStatus or "")
+if _st == "SUBMITTING" then return false end
+if string.sub(_st, 1, 4) == "STEP" then return false end
+return true
 end
-_kickLog:Note("submit clicked: " .. val .. " method=" .. tostring(_inputMethod))
+local _subClicks = 0
+task.wait(0.18 + math.random() * 0.12)
+for _attempt = 1, 3 do
+if _subAnswered() then break end
+_subClicks = _subClicks + 1
+fn()
+task.wait(0.16 + math.random() * 0.10)
+if _subAnswered() then break end
+local _nowText = ""
+pcall(function() _nowText = text.Text or "" end)
+if _nowText == "" then break end
+fnSynth()
+task.wait(0.35 + math.random() * 0.35)
+end
+logLine("Submit: " .. tostring(_subClicks) .. " click(s) for " .. val, Color3.fromRGB(140, 200, 255))
+_kickLog:Note("submit clicked: " .. val .. " method=" .. tostring(_inputMethod) .. " clicks=" .. tostring(_subClicks))
 task.defer(function() _kickLog:Write("submit clicked: " .. val) end)
 end)
 end)

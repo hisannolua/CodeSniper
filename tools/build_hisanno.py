@@ -631,10 +631,10 @@ def main():
 
 
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
-        'local _antiKickInstalled = false\nlocal function installAntiKick()\n    if _antiKickInstalled then\n        return\n    end\n    _antiKickInstalled = true\n    pcall(function()\n        if not (getrawmetatable and setreadonly and newcclosure and getnamecallmethod) then\n            return\n        end\n        local mt = getrawmetatable(game)\n        if not mt or not mt.__namecall then\n            return\n        end\n        local oldNamecall = mt.__namecall\n        setreadonly(mt, false)\n        mt.__namecall = newcclosure(function(self, ...)\n            if getnamecallmethod() == "Kick" then\n                local _kickArg = select(1, ...)\n                pcall(function() _kickLog:Write("KICK namecall intercepted: " .. tostring(_kickArg)) end)\n                return nil\n            end\n            return oldNamecall(self, ...)\n        end)\n        setreadonly(mt, true)\n    end)\n    pcall(function()\n        local hook = hookFn or hookfunction\n        local players = game:GetService("Players")\n        local lp = players and players.LocalPlayer\n        if hook and lp and lp.Kick then\n            hook(lp.Kick, function(...)\n                local _kickArg = select(1, ...)\n                pcall(function() _kickLog:Write("KICK Player.Kick intercepted: " .. tostring(_kickArg)) end)\n                return nil\n            end)\n        end\n    end)\nend\ninstallAntiKick()\npcall(function()\n    if type(readfile) == "function" and type(isfile) == "function" and isfile("HISANNO_kick_pending.txt") then\n        local raw = nil\n        pcall(function() raw = readfile("HISANNO_kick_pending.txt") end)\n        local pm = nil\n        local pt = nil\n        if raw then\n            pm, pt = string.match(raw, "^([^|]+)|(%d+)")\n        end\n        _kickLog:ClearPending()\n        if pm then\n            _kickLog:Note("previous session pending marker method=" .. tostring(pm))\n        end\n    end\n    _kickLog:Note("session start method=" .. tostring(_inputMethod) .. " place=" .. tostring(game.PlaceId))\nend)\n\nfunction typeAndSubmitCode(code)',
+        'pcall(function()\n    if type(readfile) == \"function\" and type(isfile) == \"function\" and isfile(\"HISANNO_kick_pending.txt\") then\n        local raw = nil\n        pcall(function() raw = readfile(\"HISANNO_kick_pending.txt\") end)\n        local pm = nil\n        local pt = nil\n        if raw then\n            pm, pt = string.match(raw, \"^([^|]+)|(%d+)\")\n        end\n        _kickLog:ClearPending()\n        if pm then\n            _kickLog:Note(\"previous session pending marker method=\" .. tostring(pm))\n        end\n    end\n    _kickLog:Note(\"session start method=\" .. tostring(_inputMethod) .. \" place=\" .. tostring(game.PlaceId))\nend)\n\nfunction typeAndSubmitCode(code)',
         label="anti-kick-hook")
     seg_a = rep(seg_a, "function typeAndSubmitCode(code)",
-        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    _kickLog.code = code\n    _kickLog.method = _inputMethod\n    _kickLog.typeClock = os.clock()\n    _kickLog.box = box\n    _kickLog.boxText = nil\n    _kickLog.typedOk = nil\n    _kickLog.via = _inputMethod\n    _kickLog.attempts = nil\n    _kickLog.sets = 0\n    _kickLog:ArmPending()\n    _kickLog:Note(\"type-start method=\" .. tostring(_kickLog.method) .. \" code=\" .. tostring(code) .. \" boxBefore=\" .. _kickLog:BoxText() .. \" focused=\" .. _kickLog:Focused())\n    local cur = \"\"\n    pcall(function() cur = box.Text or \"\" end)\n    local prefix = 0\n    local maxCommon = math.min(#cur, #code)\n    while prefix < maxCommon and string.sub(cur, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    if prefix < #cur then\n        pcall(function() box.Text = string.sub(code, 1, prefix) end)\n        _kickLog.sets = _kickLog.sets + 1\n    end\n    local i = prefix + 1\n    while i <= #code do\n        local chunk = string.sub(code, 1, math.min(i + 2, #code))\n        pcall(function() box.Text = chunk end)\n        _kickLog.sets = _kickLog.sets + 1\n        i = i + 3\n    end\n    local final = \"\"\n    pcall(function() final = box.Text or \"\" end)\n    if final ~= code then\n        pcall(function() box.Text = code end)\n        pcall(function() final = box.Text or \"\" end)\n    end\n    _kickLog.boxText = final\n    _kickLog.typedOk = (final == code)\n    _kickLog.via = \"phone progressive3\"\n    _kickLog.attempts = 1\n    _kickLog:Note(\"typed via=\" .. tostring(_kickLog.via) .. \" attempts=\" .. tostring(_kickLog.attempts) .. \" sets=\" .. tostring(_kickLog.sets) .. \" ok=\" .. tostring(_kickLog.typedOk) .. \" box=\" .. _kickLog:BoxText() .. \" focused=\" .. _kickLog:Focused())\n    return myToken == _humanTypeToken\nend\n\nfunction typeAndSubmitCode(code)',
+        'local _humanTypeToken = 0\nlocal function humanTypeIntoBox(box, code)\n    if not box then\n        return false\n    end\n    _humanTypeToken = _humanTypeToken + 1\n    local myToken = _humanTypeToken\n    _kickLog.code = code\n    _kickLog.method = _inputMethod\n    _kickLog.typeClock = os.clock()\n    _kickLog.box = box\n    _kickLog.boxText = nil\n    _kickLog.typedOk = nil\n    _kickLog.via = _inputMethod\n    _kickLog.attempts = nil\n    _kickLog.sets = 0\n    _kickLog:ArmPending()\n    _kickLog:Note(\"type-start method=\" .. tostring(_kickLog.method) .. \" code=\" .. tostring(code) .. \" boxBefore=\" .. _kickLog:BoxText() .. \" focused=\" .. _kickLog:Focused())\n    local stripped = string.gsub(code, \"%s\", \"\")\n    local function boxMatches(text)\n        if text == code then\n            return true\n        end\n        return stripped ~= code and text == stripped\n    end\n    local cur = \"\"\n    pcall(function() cur = box.Text or \"\" end)\n    local prefix = 0\n    local maxCommon = math.min(#cur, #code)\n    while prefix < maxCommon and string.sub(cur, prefix + 1, prefix + 1) == string.sub(code, prefix + 1, prefix + 1) do\n        prefix = prefix + 1\n    end\n    if prefix < #cur then\n        pcall(function() box.Text = string.sub(code, 1, prefix) end)\n        _kickLog.sets = _kickLog.sets + 1\n    end\n    local i = prefix + 1\n    while i <= #code do\n        if myToken ~= _humanTypeToken then\n            return nil\n        end\n        local chunk = string.sub(code, 1, math.min(i + 2, #code))\n        pcall(function() box.Text = chunk end)\n        _kickLog.sets = _kickLog.sets + 1\n        i = i + 3\n        task.wait(0.03 + math.random() * 0.05)\n    end\n    if myToken ~= _humanTypeToken then\n        return nil\n    end\n    local final = \"\"\n    pcall(function() final = box.Text or \"\" end)\n    if not boxMatches(final) then\n        pcall(function() box.Text = code end)\n        pcall(function() final = box.Text or \"\" end)\n    end\n    _kickLog.boxText = final\n    _kickLog.typedOk = boxMatches(final) == true\n    _kickLog.via = \"phone progressive3 paced\"\n    _kickLog.attempts = 1\n    _kickLog:Note(\"typed via=\" .. tostring(_kickLog.via) .. \" attempts=\" .. tostring(_kickLog.attempts) .. \" sets=\" .. tostring(_kickLog.sets) .. \" ok=\" .. tostring(_kickLog.typedOk) .. \" box=\" .. _kickLog:BoxText() .. \" focused=\" .. _kickLog:Focused())\n    return (myToken == _humanTypeToken) and _kickLog.typedOk == true\nend\n\nfunction typeAndSubmitCode(code)',
         label="human-typing-helper")
 
     seg_a = rep(seg_a,
@@ -1567,7 +1567,7 @@ def main():
 
     seg_d = rep(seg_d,
         '                humanTypeIntoBox(text, val)\n',
-        '                local typedOk = humanTypeIntoBox(text, val)\n                if not typedOk then\n                    local okFb, msgFb = typeAndSubmitCode(val)\n                    if okFb then\n                        setSniperResult(true, val)\n                    else\n                        setSniperResult(false, "UI NOT FOUND")\n                        logLine("Failed to Redeem Code : " .. val .. " (UI Not Found: " .. tostring(msgFb) .. ")", Color3.fromRGB(255, 100, 100))\n                    end\n                    return\n                end\n',
+        '                local typedOk = humanTypeIntoBox(text, val)\n                if typedOk == nil then\n                    return\n                end\n                if typedOk == false then\n                    local okFb, msgFb = typeAndSubmitCode(val)\n                    if okFb then\n                        setSniperResult(true, val)\n                    else\n                        setSniperResult(false, "UI NOT FOUND")\n                        logLine("Failed to Redeem Code : " .. val .. " (UI Not Found: " .. tostring(msgFb) .. ")", Color3.fromRGB(255, 100, 100))\n                    end\n                    return\n                end\n',
         label="sendchat-typed-fallback")
     seg_d = rep(seg_d,
         '            if codeStepWords(stepTrim, 1, true) and caseOk and string.match(stepTrim, "^[%w_%-][%w_%-][%w_%-]+$") then\n',
@@ -1617,6 +1617,176 @@ def main():
         "                local function fn()\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
         "                local function fn()\n                    _stealth:Click(mouseButton1Click)\n                    pcall(function()\n                        mouseButton1Click:Activate()\n                    end)\n",
         label="stealth-real-click-confirm")
+
+    seg_a = rep(seg_a,
+        "local getupvalues = (debug and debug.getupvalues) or getupvalues\n"
+        "local getconns    = getconnections or (debug and debug.getconnections)\n"
+        "local setupv      = (debug and debug.setupvalue) or setupvalue\n",
+        "local getconns    = getconnections or (debug and debug.getconnections)\n",
+        label="patch68-drop-unused-upvalue-aliases")
+
+
+    # ============================================================ patch68 (anticheat)
+    # Kick on code submit: the phone path fired Confirm 20x in ONE frame
+    # (each fn = VIM click + Activate + 2 firesignal) => ~80 redeem handler
+    # runs / remote calls per frame -> server-side anti-spam kick. Client
+    # Kick hooks never fired: the kick is server-side.
+    # Now: one real mouse click, wait for the game to answer (status change or
+    # the box being cleared), only then a single synthetic fallback click;
+    # at most 3 paced attempts. Also dropped the getrawmetatable/__namecall/
+    # hookfunction(lp.Kick) anti-kick hooks (classic exploit-detect signature
+    # and useless against a server kick) and the getupvalues/setupv upvalue
+    # patching + getconns fire-all in clickButton/fireBoxFocusLost.
+    seg_d = rep(seg_d,
+        '                local function fn()\n'
+        '                    _stealth:Click(mouseButton1Click)\n'
+        '                    pcall(function()\n'
+        '                        mouseButton1Click:Activate()\n'
+        '                    end)\n'
+        '                    if fireFn then\n'
+        '                        pcall(function()\n'
+        '                            fireFn(mouseButton1Click.MouseButton1Click)\n'
+        '                        end)\n'
+        '                        pcall(function()\n'
+        '                            fireFn(mouseButton1Click.Activated)\n'
+        '                        end)\n'
+        '                    end\n'
+        '                end\n',
+        '                local function fn()\n'
+        '                    _stealth:Click(mouseButton1Click)\n'
+        '                end\n'
+        '                local function fnSynth()\n'
+        '                    pcall(function()\n'
+        '                        mouseButton1Click:Activate()\n'
+        '                    end)\n'
+        '                    if fireFn then\n'
+        '                        pcall(function()\n'
+        '                            fireFn(mouseButton1Click.MouseButton1Click)\n'
+        '                        end)\n'
+        '                        pcall(function()\n'
+        '                            fireFn(mouseButton1Click.Activated)\n'
+        '                        end)\n'
+        '                    end\n'
+        '                end\n',
+        label="patch68-confirm-single-click")
+
+    seg_d = rep(seg_d,
+        '                for _i = 1, 20 do\n'
+        '                    fn()\n'
+        '                end\n'
+        '                _kickLog:Note("submit clicked: " .. val .. " method=" .. tostring(_inputMethod))\n'
+        '                task.defer(function() _kickLog:Write("submit clicked: " .. val) end)\n',
+        '                local _subAnswered = function()\n'
+        '                    local _st = tostring(seenCodes.sniperStatus or "")\n'
+        '                    if _st == "SUBMITTING" then return false end\n'
+        '                    if string.sub(_st, 1, 4) == "STEP" then return false end\n'
+        '                    return true\n'
+        '                end\n'
+        '                local _subClicks = 0\n'
+        '                task.wait(0.18 + math.random() * 0.12)\n'
+        '                for _attempt = 1, 3 do\n'
+        '                    if _subAnswered() then break end\n'
+        '                    _subClicks = _subClicks + 1\n'
+        '                    fn()\n'
+        '                    task.wait(0.16 + math.random() * 0.10)\n'
+        '                    if _subAnswered() then break end\n'
+        '                    local _nowText = ""\n'
+        '                    pcall(function() _nowText = text.Text or "" end)\n'
+        '                    if _nowText == "" then break end\n'
+        '                    fnSynth()\n'
+        '                    task.wait(0.35 + math.random() * 0.35)\n'
+        '                end\n'
+        '                logLine("Submit: " .. tostring(_subClicks) .. " click(s) for " .. val, Color3.fromRGB(140, 200, 255))\n'
+        '                _kickLog:Note("submit clicked: " .. val .. " method=" .. tostring(_inputMethod) .. " clicks=" .. tostring(_subClicks))\n'
+        '                task.defer(function() _kickLog:Write("submit clicked: " .. val) end)\n',
+        label="patch68-submit-paced-retry")
+
+    seg_d = rep(seg_d,
+        '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n'
+        '                if text then\n'
+        '                    humanTypeIntoBox(text, arg)\n'
+        '                end\n',
+        '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n'
+        '                if text and seenCodes.sniperStatus ~= "SUBMITTING" then\n'
+        '                    humanTypeIntoBox(text, arg)\n'
+        '                end\n',
+        label="patch68-prefill-no-submit-race")
+
+    seg_a = rep_re(seg_a,
+        r"local function clickButton\(btn\)\n    if not btn then return false end\n    _stealth:Click\(btn\)\n[\s\S]*?\n(?=local function fireBoxFocusLost\(box\))",
+        'local function clickButton(btn)\n'
+        '    if not btn then return false end\n'
+        '    _stealth:Click(btn)\n'
+        '    task.wait(0.12 + math.random() * 0.08)\n'
+        '    local actOk = pcall(function() btn:Activate() end)\n'
+        '    if not actOk then\n'
+        '        pcall(function() btn.Activated:Fire() end)\n'
+        '    end\n'
+        '    task.wait(0.10 + math.random() * 0.06)\n'
+        '    if typeof(firesignal) == "function" then\n'
+        '        pcall(function() firesignal(btn.MouseButton1Click) end)\n'
+        '    end\n'
+        '    return true\n'
+        'end\n\n',
+        label="patch68-clickbutton-single")
+
+    seg_a = rep(seg_a,
+        'local function fireBoxFocusLost(box)\n'
+        '    if not box then return false end\n'
+        '    local anyFired = false\n'
+        '    \n'
+        '    if typeof(firesignal) == "function" then\n'
+        '        local ok = pcall(firesignal, box.FocusLost, true)\n'
+        '        anyFired = anyFired or ok\n'
+        '    end\n'
+        '    \n'
+        '    if typeof(getconns) == "function" then\n'
+        '        local ok, cs = pcall(getconns, box.FocusLost)\n'
+        '        if ok and type(cs) == "table" then\n'
+        '            for _, c in ipairs(cs) do\n'
+        '                local fn\n'
+        '                pcall(function() fn = c.Function end)\n'
+        '                if fn and typeof(getupvalues) == "function" and typeof(setupv) == "function" then\n'
+        '                    local uOk, ups = pcall(getupvalues, fn)\n'
+        '                    if uOk and type(ups) == "table" then\n'
+        '                        for i, v in pairs(ups) do\n'
+        '                            if type(v) == "boolean" and v == true then\n'
+        '                                pcall(setupv, fn, i, false)\n'
+        '                            end\n'
+        '                        end\n'
+        '                    end\n'
+        '                end\n'
+        '                local fOk = pcall(function()\n'
+        '                    if c.Enabled ~= false then c:Fire(true) end\n'
+        '                end)\n'
+        '                anyFired = anyFired or fOk\n'
+        '            end\n'
+        '        end\n'
+        '    end\n'
+        '    \n'
+        '    return anyFired\n'
+        'end\n',
+        'local function fireBoxFocusLost(box)\n'
+        '    if not box then return false end\n'
+        '    local anyFired = false\n'
+        '    if typeof(firesignal) == "function" then\n'
+        '        local ok = pcall(firesignal, box.FocusLost, true)\n'
+        '        anyFired = anyFired or ok\n'
+        '    end\n'
+        '    if not anyFired and typeof(getconns) == "function" then\n'
+        '        local ok, cs = pcall(getconns, box.FocusLost)\n'
+        '        if ok and type(cs) == "table" then\n'
+        '            for _, c in ipairs(cs) do\n'
+        '                local fOk = pcall(function()\n'
+        '                    if c.Enabled ~= false then c:Fire(true) end\n'
+        '                end)\n'
+        '                anyFired = anyFired or fOk\n'
+        '            end\n'
+        '        end\n'
+        '    end\n'
+        '    return anyFired\n'
+        'end\n',
+        label="patch68-focuslost-no-upvalue-hack")
 
 
 
