@@ -2493,7 +2493,8 @@ end)
 end)
 end
 function sendChat(arg)
-local val = arg
+local val = string.gsub(tostring(arg or ""), "[^ -~]", "")
+val = string.match(val, "^%s*(.-)%s*$") or val
 val = string.upper(val)
 if not _autoAccept then
 logLine("Captured (auto submit off): " .. val, Color3.fromRGB(200, 220, 255))
@@ -2775,15 +2776,29 @@ elseif cp >= 127312 and cp <= 127337 then
 mapped = string.char(65 + cp - 127312)
 elseif cp == 8203 or cp == 8204 or cp == 8205 or cp == 8288 or cp == 65279 then
 mapped = ""
-elseif cp >= 65024 and cp <= 65039 then
+elseif cp == 169 or cp == 174 or cp == 8252 or cp == 8265 or cp == 8482 or cp == 8505 or cp == 9410 then
 mapped = ""
 elseif cp == 8419 then
 mapped = ""
+elseif cp >= 8592 and cp <= 8703 then
+mapped = ""
+elseif cp >= 8960 and cp <= 9215 then
+mapped = ""
+elseif cp >= 9632 and cp <= 9727 then
+mapped = ""
 elseif cp >= 9728 and cp <= 10175 then
+mapped = ""
+elseif cp >= 10548 and cp <= 10549 then
 mapped = ""
 elseif cp >= 11008 and cp <= 11263 then
 mapped = ""
+elseif cp == 12336 or cp == 12349 or cp == 12951 or cp == 12953 then
+mapped = ""
+elseif cp >= 65024 and cp <= 65039 then
+mapped = ""
 elseif cp >= 126976 and cp <= 131071 then
+mapped = ""
+elseif cp >= 917536 and cp <= 917631 then
 mapped = ""
 else
 mapped = _conf[cp]
@@ -2891,6 +2906,7 @@ end
 s = table.concat(_words, " ")
 end
 end
+s = string.gsub(s, "  +", " ")
 s = string.gsub(s, "%s+([:;,.!?])", "%1")
 if string.sub(s, 1, 1) == " " or string.sub(s, -1) == " " then
 s = string.match(s, "^%s*(.-)%s*$") or s

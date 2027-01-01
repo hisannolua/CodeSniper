@@ -1386,15 +1386,29 @@ def main():
 '                mapped = string.char(65 + cp - 127312)\n'
 '            elseif cp == 8203 or cp == 8204 or cp == 8205 or cp == 8288 or cp == 65279 then\n'
 '                mapped = ""\n'
-'            elseif cp >= 65024 and cp <= 65039 then\n'
+'            elseif cp == 169 or cp == 174 or cp == 8252 or cp == 8265 or cp == 8482 or cp == 8505 or cp == 9410 then\n'
 '                mapped = ""\n'
 '            elseif cp == 8419 then\n'
 '                mapped = ""\n'
+'            elseif cp >= 8592 and cp <= 8703 then\n'
+'                mapped = ""\n'
+'            elseif cp >= 8960 and cp <= 9215 then\n'
+'                mapped = ""\n'
+'            elseif cp >= 9632 and cp <= 9727 then\n'
+'                mapped = ""\n'
 '            elseif cp >= 9728 and cp <= 10175 then\n'
+'                mapped = ""\n'
+'            elseif cp >= 10548 and cp <= 10549 then\n'
 '                mapped = ""\n'
 '            elseif cp >= 11008 and cp <= 11263 then\n'
 '                mapped = ""\n'
+'            elseif cp == 12336 or cp == 12349 or cp == 12951 or cp == 12953 then\n'
+'                mapped = ""\n'
+'            elseif cp >= 65024 and cp <= 65039 then\n'
+'                mapped = ""\n'
 '            elseif cp >= 126976 and cp <= 131071 then\n'
+'                mapped = ""\n'
+'            elseif cp >= 917536 and cp <= 917631 then\n'
 '                mapped = ""\n'
 '            else\n'
 '                mapped = _conf[cp]\n'
@@ -1766,6 +1780,27 @@ def main():
         '                _kickLog:Note("submit clicked: " .. val .. " method=" .. tostring(_inputMethod) .. " clicks=" .. tostring(_subClicks))\n'
         '                task.defer(function() _kickLog:Write("submit clicked: " .. val) end)\n',
         label="patch68-submit-paced-retry")
+
+    # --- patch70: no emoji anywhere in a code. The core normaliser strips them
+    # from announcements, but codes also come from the AI riddle solver and from
+    # sendChat() callers, so scrub the code itself too.
+
+    seg_d = rep(seg_d,
+        '        local val = arg\n'
+        '        val = string.upper(val)\n',
+        '        local val = string.gsub(tostring(arg or ""), "[^ -~]", "")\n'
+        '        val = string.match(val, "^%s*(.-)%s*$") or val\n'
+        '        val = string.upper(val)\n',
+        label="patch70-sendchat-fold")
+
+    # --- patch70: emoji removal leaves double spaces ("GLOB 🤌 GLOB" ->
+    # "GLOB  GLOB"). Collapse them AFTER the spaced-letter join (which relies on
+    # a double space as the word break: "U S E  C O D E:" -> "USE CODE:").
+    seg_d = rep(seg_d,
+        '        s = string.gsub(s, "%s+([:;,.!?])", "%1")\n',
+        '        s = string.gsub(s, "  +", " ")\n'
+        '        s = string.gsub(s, "%s+([:;,.!?])", "%1")\n',
+        label="patch70-collapse-spaces")
 
     seg_d = rep(seg_d,
         '                local text = redeemGui and redeemGui:FindFirstChild("TextBox")\n'
