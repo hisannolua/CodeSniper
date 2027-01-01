@@ -328,6 +328,37 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/hisannolua/CodeSniper
 - **нет гонки печати и сабмита**: `findFirstChild` (префилл поля во время сбора) больше не пишет
   в поле, пока идёт сабмит (`seenCodes.sniperStatus ~= "SUBMITTING"`).
 
+**patch69 (эмодзи в анонсах и шагах):** игровые анонсы приходят с эмодзи — и в триггере
+(`HUH THE USE THIS CODE(HUH)🎄:`), и в шагах кода (`1 Step: HUH 🤌`, `2 Step: LOL 😂`,
+`3 Step KEK 🎄`). Из-за них:
+- триггер не срабатывал: `trigAccept` не видел разделитель после `CODE(` — эмодзи
+  вырезались не полностью, а скобка не считалась разделителем, поэтому
+  `HUH THE USE THIS CODE(HUH)🎄:` давал `nil` (при этом `... CODE 🎄:` матчился — пробел спасал);
+- шаги отбрасывались: `1 Step: HUH 🤌` после чистки превращался в `1 Step  HUH` (3 токена),
+  а правило приёма шага требует ровно одно слово.
+
+Исправлено:
+- `_foldUnicode` теперь **вырезает эмодзи и пиктограммы целиком**: диапазоны U+2600–U+27BF,
+  U+2B00–U+2BFF, U+1F000–U+1FBFF (включая 1F90C 🤌, 1F602 😂, 1F384 🎄, 1F3FB–1F3FF тона кожи),
+  вариационные селекторы U+FE00–U+FE0F, ZWJ U+200D и keycap U+20E3. Проверено: `HUH🤌` → `HUH`,
+  `LOL👨‍👩‍👧` → `LOL`, `KEK 🎄🎄🎄` → `KEK`, `❤️` → пусто. Кириллические гомоглифы (`АБВ`) при этом
+  по-прежнему сворачиваются в латиницу, fullwidth-текст — в ASCII (регрессий нет);
+- `trigAccept`: скобочная вставка сразу после фразы считается разделителем **только если после
+  закрывающей скобки идёт настоящий разделитель** (`:`/`!`/`=`/`-`/цифра/не-ASCII). Поэтому
+  `HUH THE USE THIS CODE(HUH):` теперь триггер (`=> 21`), а `Press E to use code (free)` и
+  `how to use code (tutorial)` — нет;
+- шаги кода: перед проверкой `codeStepWords` снимается префикс `N Step:` / `Step N:` / `Step:`
+  (`1 Step: HUH` → `HUH`, `Step 1: HUH` → `HUH`, `Step HUH` → `HUH`). Если слово кода —
+  само `STEP`, оно сохраняется (`Step: STEP` → `STEP`), а `STEPCODE` не режется (нужен
+  разделитель после STEP);
+- `HUH THE USE THIS CODE(HUH)🎄:` после нормализации даёт `Cleaned = HUH):` — в код оно не попадает
+  (в ветке ожидания такое не проходит `codeStepWords`, а как триггер просто ждёт шаги).
+
+Регрессия: корпус 3829 триггеров — 602 не-матчей ровно как в patch67/patch68 (это старые
+не-триггеры вроде `code is`, `the riddle`), новых пропусков нет; негативы
+(`CODES`, `CODE IS`, `Press E to use code`, `Press E to use code (free)`, `how to use code (tutorial)`)
+по-прежнему `nil`; `USE CODE:` → 8, `USE CODE` → 8, `HUH THE USE THIS CODE IS:` → 24.
+
 **USE может стоять НЕ первым словом** (patch66): «HUH THE USE THIS CODE IS:»,
 «WAIT THE USE OG CODE:», «SO USE CODE:», «THE OG USE CODINI:», «HEY GUYS WAIT THE USE CODE:» —
 слово use ищется в первых 6 токенах строки, а не только первым. Для таких фраз (use не первый)

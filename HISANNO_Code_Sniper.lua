@@ -2202,6 +2202,24 @@ while aheadS <= #lowered and string.match(string.sub(lowered, aheadS, aheadS), "
 aheadS = aheadS + 1
 end
 local nextS = string.sub(lowered, aheadS, aheadS)
+if nextS == "(" then
+                
+                
+                
+local closeS = string.find(lowered, ")", aheadS, true)
+if closeS then
+local afterS = closeS + 1
+while afterS <= #lowered and string.match(string.sub(lowered, afterS, afterS), "%s") do
+afterS = afterS + 1
+end
+local ncS = string.sub(lowered, afterS, afterS)
+if string.match(ncS, "[:;=%-!]") or string.match(ncS, "%d")
+or (string.byte(ncS, 1) or 0) >= 128 then
+return true
+end
+end
+return false
+end
 if string.match(nextS, "[:;=%-!]") or string.match(nextS, "%d")
 or (string.byte(nextS, 1) or 0) >= 128 then
 return true
@@ -2214,6 +2232,21 @@ while ahead <= #lowered and string.match(string.sub(lowered, ahead, ahead), "%s"
 ahead = ahead + 1
 end
 local nextChar = string.sub(lowered, ahead, ahead)
+if nextChar == "(" then
+local closeC = string.find(lowered, ")", ahead, true)
+if closeC then
+local afterC = closeC + 1
+while afterC <= #lowered and string.match(string.sub(lowered, afterC, afterC), "%s") do
+afterC = afterC + 1
+end
+local ncC = string.sub(lowered, afterC, afterC)
+if string.match(ncC, "[:;=%-%.,!%?]") or string.match(ncC, "%d")
+or (string.byte(ncC, 1) or 0) >= 128 then
+return true
+end
+end
+nextChar = ")"
+end
 if string.match(nextChar, "[:;=%-%.,!%?]") or string.match(nextChar, "%d")
 or (string.byte(nextChar, 1) or 0) >= 128 then
 return true
@@ -2742,6 +2775,16 @@ elseif cp >= 127312 and cp <= 127337 then
 mapped = string.char(65 + cp - 127312)
 elseif cp == 8203 or cp == 8204 or cp == 8205 or cp == 8288 or cp == 65279 then
 mapped = ""
+elseif cp >= 65024 and cp <= 65039 then
+mapped = ""
+elseif cp == 8419 then
+mapped = ""
+elseif cp >= 9728 and cp <= 10175 then
+mapped = ""
+elseif cp >= 11008 and cp <= 11263 then
+mapped = ""
+elseif cp >= 126976 and cp <= 131071 then
+mapped = ""
 else
 mapped = _conf[cp]
 if not mapped then
@@ -3035,6 +3078,19 @@ seenCodes.awaitingAnswer = false
 return 
 end
 local stepText = string.gsub(result, "[^%w%-%s]", " ")
+local _noStep = string.gsub(stepText, "^%s*%d*%s*[Ss][Tt][Ee][Pp]%s*%d*%s*[:%-%.!]%s*", "")
+if _noStep == stepText then
+_noStep = string.gsub(stepText, "^%s*[Ss][Tt][Ee][Pp]%s+%d+%s*[:%-%.!]%s*", "")
+end
+if _noStep == stepText then
+_noStep = string.gsub(stepText, "^%s*[Ss][Tt][Ee][Pp]%s+%d+%s+", "")
+end
+if _noStep == stepText then
+_noStep = string.gsub(stepText, "^%s*%d*%s*[Ss][Tt][Ee][Pp]%s+", "")
+end
+if string.match(_noStep, "%S") then
+stepText = _noStep
+end
 local stepTrim = string.match(stepText, "^%s*(.-)%s*$") or stepText
 local caseOk = false
 if typeof(sender) == "table" then
